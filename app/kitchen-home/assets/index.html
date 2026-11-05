@@ -152,6 +152,10 @@
   <div class="sheet-head">
     <h2>Temperatures</h2>
     <div class="row">
+      <div class="seg" id="dash-metric">
+        <button data-metric="temp" class="on">Temperature</button>
+        <button data-metric="hum">Humidity</button>
+      </div>
       <div class="seg" id="dash-range">
         <button data-hours="24" class="on">24 h</button>
         <button data-hours="168">7 days</button>
@@ -160,10 +164,11 @@
       <button class="close" data-close>Done</button>
     </div>
   </div>
-  <div id="dash-stats" class="dash-stats"></div>
-  <div class="card dash-chart"><div class="dash-title">Temperature °F</div><svg id="dash-temp" preserveAspectRatio="none"></svg></div>
-  <div class="card dash-chart small"><div class="dash-title">Humidity %</div><svg id="dash-hum" preserveAspectRatio="none"></svg></div>
-  <div id="dash-msg" class="muted small"></div>
+  <div class="card dash-chart">
+    <div id="dash-legend" class="dash-legend"></div>
+    <svg id="dash-svg" preserveAspectRatio="none"></svg>
+    <div id="dash-msg" class="muted small"></div>
+  </div>
 </div>
 
 <!-- Kitchen timer picker -->

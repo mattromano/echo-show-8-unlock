@@ -34,14 +34,16 @@ function drawChart(svg, series, hours, unit) {
   const t0 = now - hours * 3600, t1 = now;
   let lo = Infinity, hi = -Infinity;
   names.forEach((n) => series[n].forEach((p) => { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }));
+  // Round gridlines (every 1, 2, 5, 10, 20 or 25 units), with the range snapped to them.
   const span = Math.max(2, hi - lo);
-  lo = Math.floor(lo - span * 0.1); hi = Math.ceil(hi + span * 0.1);
+  const ystep = [1, 2, 5, 10, 20, 25].find((s) => span * 1.2 / s <= 6) || 50;
+  lo = Math.floor((lo - span * 0.1) / ystep) * ystep; hi = Math.ceil((hi + span * 0.1) / ystep) * ystep;
+  if (unit === '%') { lo = Math.max(0, lo); hi = Math.min(100, hi); }
   const x = (t) => padL + (t - t0) / (t1 - t0) * (W - padL - padR);
   const y = (v) => padT + (hi - v) / (hi - lo) * (H - padT - padB);
 
   let g = '';
-  const ystep = Math.max(1, Math.round((hi - lo) / 4));
-  for (let v = Math.ceil(lo); v <= hi; v += ystep) {
+  for (let v = lo; v <= hi; v += ystep) {
     g += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.07)"/>`
       + `<text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${v}${unit}</text>`;
   }
@@ -66,8 +68,29 @@ function drawChart(svg, series, hours, unit) {
   svg.innerHTML = g;
 }
 
+// What the one big chart shows: 'temp' or 'hum'. The last fetch is kept so switching redraws instantly.
+let dashMetric = store.get('dash.metric', 'temp');
+let dashData = null;
+
+function renderDashboard() {
+  if (!dashData) return;
+  const { rooms, temps, hums } = dashData;
+  const hum = dashMetric === 'hum';
+  const series = hum ? hums : temps;
+  const unit = hum ? '%' : '°';
+  const fmt = (v) => (hum ? Math.round(v) : v.toFixed(1)) + unit;
+  $('#dash-legend').innerHTML = rooms.filter((r) => series[r]).map((r) => {
+    const vals = series[r].map((p) => p[1]);
+    return `<div class="dl"><span class="dot" style="background:${roomColor(r, rooms.indexOf(r))}"></span>`
+      + `<span class="n">${r}</span><span class="v">${fmt(vals[vals.length - 1])}</span>`
+      + `<span class="mm">${fmt(Math.min(...vals))}–${fmt(Math.max(...vals))}</span></div>`;
+  }).join('');
+  // Draw after layout so the SVG has its real size.
+  requestAnimationFrame(() => drawChart($('#dash-svg'), series, dashData.hours, unit));
+}
+
 async function loadDashboard() {
-  $('#dash-msg').textContent = 'Loading…';
+  $('#dash-msg').textContent = dashData ? '' : 'Loading…';
   let data;
   try {
     data = await fetchJson(`${loggerUrl()}/history?hours=${dashHours}`, {}, 8000);
@@ -83,27 +106,31 @@ async function loadDashboard() {
     const h = data.series[r].filter((p) => p[2] !== null).map((p) => [p[0], p[2]]);
     if (h.length) hums[r] = h;
   });
-  $('#dash-stats').innerHTML = rooms.map((r, i) => {
-    const vals = temps[r].map((p) => p[1]);
-    const last = vals[vals.length - 1];
-    const hl = hums[r] ? hums[r][hums[r].length - 1][1] : null;
-    return `<div class="ds"><div class="n"><span class="dot" style="background:${roomColor(r, i)}"></span>${r}</div>`
-      + `<div class="v">${last.toFixed(1)}°${hl !== null ? ` <span class="mm">${Math.round(hl)}%</span>` : ''}</div>`
-      + `<div class="mm">low ${Math.min(...vals).toFixed(1)}° · high ${Math.max(...vals).toFixed(1)}°</div></div>`;
-  }).join('');
-  // Draw after layout so the SVGs have their real size.
-  requestAnimationFrame(() => {
-    drawChart($('#dash-temp'), temps, dashHours, '°');
-    drawChart($('#dash-hum'), hums, dashHours, '%');
-  });
+  dashData = { rooms, temps, hums, hours: dashHours };
+  renderDashboard();
+}
+
+function markDashButtons() {
+  document.querySelectorAll('#dash-range button').forEach((b) => b.classList.toggle('on', +b.dataset.hours === dashHours));
+  document.querySelectorAll('#dash-metric button').forEach((b) => b.classList.toggle('on', b.dataset.metric === dashMetric));
 }
 
 function openDashboard() {
   closeSheets();
   $('#dash').classList.remove('hidden');
-  document.querySelectorAll('#dash-range button').forEach((b) => b.classList.toggle('on', +b.dataset.hours === dashHours));
+  markDashButtons();
+  if (dashData) renderDashboard();
   loadDashboard();
 }
+
+$('#dash-metric').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-metric]');
+  if (!b) return;
+  dashMetric = b.dataset.metric;
+  store.set('dash.metric', dashMetric);
+  markDashButtons();
+  renderDashboard();
+});
 
 $('#indoor').addEventListener('click', openDashboard);
 $('#dash-range').addEventListener('click', (e) => {
@@ -111,7 +138,7 @@ $('#dash-range').addEventListener('click', (e) => {
   if (!b) return;
   dashHours = +b.dataset.hours;
   store.set('dash.hours', dashHours);
-  document.querySelectorAll('#dash-range button').forEach((x) => x.classList.toggle('on', x === b));
+  markDashButtons();
   loadDashboard();
 });
 $('#dash').addEventListener('click', (e) => { if (e.target.closest('[data-close]')) $('#dash').classList.add('hidden'); });
