@@ -89,13 +89,16 @@ function drawChart(svg, series, hours, unit) {
 
 // What the one big chart shows: 'temp' or 'hum'. The last fetch is kept so switching redraws instantly.
 let dashMetric = store.get('dash.metric', 'temp');
+let dashOutside = store.get('dash.outside', false); // hidden by default: it squashes the indoor lines
 let dashData = null;
 
 function renderDashboard() {
   if (!dashData) return;
   const { rooms, temps, hums } = dashData;
   const hum = dashMetric === 'hum';
-  const series = hum ? hums : temps;
+  // Outside can be hidden so the indoor lines get the whole vertical scale.
+  const series = Object.assign({}, hum ? hums : temps);
+  if (!dashOutside) delete series.Outside;
   const unit = hum ? '%' : '°';
   const fmt = (v) => (hum ? Math.round(v) : v.toFixed(1)) + unit;
   $('#dash-legend').innerHTML = rooms.filter((r) => series[r]).map((r) => {
@@ -132,7 +135,15 @@ async function loadDashboard() {
 function markDashButtons() {
   document.querySelectorAll('#dash-range button').forEach((b) => b.classList.toggle('on', +b.dataset.hours === dashHours));
   document.querySelectorAll('#dash-metric button').forEach((b) => b.classList.toggle('on', b.dataset.metric === dashMetric));
+  $('#dash-outside').classList.toggle('on', dashOutside);
 }
+
+$('#dash-outside').addEventListener('click', () => {
+  dashOutside = !dashOutside;
+  store.set('dash.outside', dashOutside);
+  markDashButtons();
+  renderDashboard();
+});
 
 function openDashboard() {
   closeSheets();

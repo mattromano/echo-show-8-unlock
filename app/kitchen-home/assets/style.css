@@ -78,6 +78,12 @@ textarea#sensor-list { width: 100%; background: var(--bg-2); color: var(--text);
 .dash-chart svg { flex: 1; width: 100%; min-height: 0; }
 .dash-chart text { fill: var(--muted); font-size: 13px; font-family: inherit; }
 #dash { gap: 10px; background: #080b0f; }
+.pill-toggle { padding: 9px 16px; border-radius: 999px; font-size: 14px; color: var(--muted);
+               background: var(--bg-2); border: 1px solid var(--line); }
+.pill-toggle.on { background: var(--card-2); color: var(--text); border-color: #BBBBBB; }
+.pill-toggle::before { content: '○ '; }
+.pill-toggle.on::before { content: '● '; }
+body.compact #dash .pill-toggle { padding: 7px 12px; }
 body.compact #dash h2 { display: none; }
 body.compact #dash .seg button { padding: 6px 12px; }
 
