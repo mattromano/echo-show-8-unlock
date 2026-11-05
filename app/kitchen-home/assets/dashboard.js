@@ -8,8 +8,11 @@
  * ------------------------------------------------------------------ */
 
 const loggerUrl = () => store.get('logger.url', 'http://192.168.4.34:8766').replace(/\/+$/, '');
-const ROOM_COLORS = { Office: '#f2b45a', 'Living room': '#7fd1a8', Bedroom: '#b69cff', Outside: '#7fb6ff' };
-const roomColor = (r, i) => ROOM_COLORS[r] || ['#ff8a80', '#ffd54f', '#4dd0e1'][i % 3];
+// Okabe-Ito colours (readable with red-green colour blindness), picked to differ in lightness too.
+// Outside is a neutral grey dashed line, and every line is also labelled with its name at the right end,
+// so nothing depends on telling colours apart.
+const ROOM_COLORS = { Office: '#E69F00', 'Living room': '#56B4E9', Bedroom: '#F0E442', Outside: '#BBBBBB' };
+const roomColor = (r, i) => ROOM_COLORS[r] || ['#CC79A7', '#009E73', '#D55E00'][i % 3];
 let dashHours = store.get('dash.hours', 24);
 
 function fmtTick(ts, hours) {
@@ -26,7 +29,7 @@ function fmtTick(ts, hours) {
 /** Draws a multi-series line chart into an <svg>. series: {name: [[ts, value], ...]} */
 function drawChart(svg, series, hours, unit) {
   const W = svg.clientWidth || 900, H = svg.clientHeight || 260;
-  const padL = 36, padR = 10, padT = 8, padB = 20;
+  const padL = 36, padR = 96, padT = 8, padB = 20;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const names = Object.keys(series).filter((n) => series[n].length);
   if (!names.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No data yet</text>`; return; }
@@ -64,6 +67,22 @@ function drawChart(svg, series, hours, unit) {
     });
     g += `<path d="${d}" fill="none" stroke="${roomColor(n, i)}" stroke-width="${n === 'Outside' ? 1.6 : 2.2}"`
       + `${n === 'Outside' ? ' stroke-dasharray="5 4"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+  });
+  // Name each line at its right end; nudge labels apart when lines finish close together.
+  const labels = names.map((n, i) => {
+    const last = series[n][series[n].length - 1];
+    return { n, color: roomColor(n, i), ly: y(last[1]), lx: x(last[0]) };
+  }).sort((a, b) => a.ly - b.ly);
+  const gapY = 16;
+  labels.forEach((l, i) => { l.ty = Math.max(l.ly, padT + 10, i ? labels[i - 1].ty + gapY : -Infinity); });
+  for (let i = labels.length - 1; i >= 0; i--) {
+    const max = i === labels.length - 1 ? H - padB - 4 : labels[i + 1].ty - gapY;
+    labels[i].ty = Math.min(labels[i].ty, max);
+  }
+  labels.forEach((l) => {
+    const tx = W - padR + 8;
+    g += `<line x1="${l.lx.toFixed(1)}" y1="${l.ly.toFixed(1)}" x2="${tx - 2}" y2="${l.ty.toFixed(1)}" stroke="${l.color}" stroke-width="1" opacity=".6"/>`
+      + `<text class="lbl" x="${tx}" y="${(l.ty + 4).toFixed(1)}" style="fill:${l.color}">${l.n}</text>`;
   });
   svg.innerHTML = g;
 }
