@@ -60,7 +60,7 @@ Saved in `echo-show-8-unlock\downloads\downloads\` (gitignored). v1.1.6 was not 
 - [x] **You:** unplug the Show 5, hold all three buttons, plug in power, keep holding until `=> FASTBOOT mode...`.
 - [x] I check `fastboot getvar product` / `lk_build_desc` (read-only) so we know it's CHECKERS and a pre-2026 LK.
 - [x] **You:** run `fastbrick.bat` in the Terminal panel, type `YES`, and don't touch anything until it reboots into TWRP.
-- [x] Raw images of boot, system, persist, kb, dkb, metadata, expdb, MISC, logo (and recovery, which is already TWRP) in `echo-show-8-unlockackups6-11-04-checkers-stock\`. Every SHA256 matches the device (`SHA256SUMS.txt`, `device-sha256.txt`).
+- [x] Raw images of boot, system, persist, kb, dkb, metadata, expdb, MISC, logo (and recovery, which is already TWRP) in `echo-show-8-unlock\backups\2026-11-04-checkers-stock\`. Every SHA256 matches the device (`SHA256SUMS.txt`, `device-sha256.txt`).
 - [x] Compare `boot-root.img` with our stock boot, then flash it from hacked fastboot (`oem flags 61`, `flash boot`, `reboot`).
 - [x] Root shell over adb, `disable_bouncer`, install Kitchen Home, rename paladin, reboot.
 - [x] Wi-Fi back on only after TWRP is installed (TWRP blocks the patch from removing the unlock).
