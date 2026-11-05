@@ -37,7 +37,7 @@ import java.util.List;
  *   GET /snapshot.jpg   one JPEG                    (403 while disarmed)
  *   GET /stream.mjpg    MJPEG stream, about 5 fps   (403 while disarmed)
  *   GET /status         JSON, includes "armed"
- *   POST /arm           body containing true/false arms or disarms the camera (Home Assistant's switch).
+ *   POST /arm           body exactly "true" or "false" arms or disarms the camera (Home Assistant's switch).
  *                       Disarmed is the default and is remembered across restarts (files/armed).
  */
 public class CamService extends Service {
@@ -150,6 +150,7 @@ public class CamService extends Service {
                 }
             }
             String[] parts = request.split(" ");
+            String method = parts[0];
             String path = parts.length > 1 ? parts[1] : "/";
             int q = path.indexOf('?');
             if (q >= 0) path = path.substring(0, q);
@@ -162,10 +163,17 @@ public class CamService extends Service {
                 return;
             }
             if (path.equals("/arm")) {
+                // Only POST with a body of exactly "true" or "false" (Home Assistant's switch), so a stray GET or a
+                // cross-site request from a browser with cached credentials can't flip it.
                 char[] body = new char[contentLength];
                 int got = 0;
                 for (int r; got < contentLength && (r = in.read(body, got, contentLength - got)) > 0; ) got += r;
-                setArmed(new String(body, 0, got).toLowerCase().contains("true"));
+                String b = new String(body, 0, got).trim();
+                if (!method.equals("POST") || !(b.equals("true") || b.equals("false"))) {
+                    write(out, "HTTP/1.0 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    return;
+                }
+                setArmed(b.equals("true"));
                 status(out);
                 return;
             }
@@ -210,6 +218,11 @@ public class CamService extends Service {
         acquire();
         try {
             byte[] img = waitForFrame(-1, WARMUP_FRAMES, 8000);
+            if (!armed) {   // disarmed while the camera was warming up: send nothing
+                write(out, "HTTP/1.0 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 15\r\n"
+                        + "Connection: close\r\n\r\ncamera disarmed");
+                return;
+            }
             if (img == null) {
                 write(out, "HTTP/1.0 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                 return;
@@ -304,6 +317,7 @@ public class CamService extends Service {
         long deadline = SystemClock.elapsedRealtime() + timeoutMs;
         synchronized (frameLock) {
             while (jpeg == null || seq <= afterSeq || framesSeen < minFramesSeen) {
+                if (!armed || !running) return null;   // setArmed(false) wakes us; stop waiting
                 long left = deadline - SystemClock.elapsedRealtime();
                 if (left <= 0) return jpeg;
                 frameLock.wait(left);

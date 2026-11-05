@@ -3,8 +3,8 @@
      No launcher icon; started/stopped over adb (or by Home Assistant). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.echocam"
-    android:versionCode="2"
-    android:versionName="0.2.0">
+    android:versionCode="3"
+    android:versionName="0.2.1">
 
     <uses-sdk android:minSdkVersion="25" android:targetSdkVersion="25" />
 
