@@ -34,9 +34,11 @@ import java.util.List;
  * and kept in the app's private files/password). The camera is only open while at least one request is
  * being served, so it costs nothing when nobody is watching.
  *
- *   GET /snapshot.jpg   one JPEG
- *   GET /stream.mjpg    MJPEG stream, about 5 fps
- *   GET /status         JSON
+ *   GET /snapshot.jpg   one JPEG                    (403 while disarmed)
+ *   GET /stream.mjpg    MJPEG stream, about 5 fps   (403 while disarmed)
+ *   GET /status         JSON, includes "armed"
+ *   POST /arm           body containing true/false arms or disarms the camera (Home Assistant's switch).
+ *                       Disarmed is the default and is remembered across restarts (files/armed).
  */
 public class CamService extends Service {
     static final String TAG = "EchoCam";
@@ -45,7 +47,10 @@ public class CamService extends Service {
     static final long FRAME_INTERVAL_MS = 200;   // encode at most 5 frames per second
     static final int WARMUP_FRAMES = 15;          // let auto-exposure settle before a snapshot
 
+    static final String ARMED_FLAG = "armed";
+
     private volatile boolean running;
+    private volatile boolean armed;
     private ServerSocket server;
     private byte[] expectedAuth;                  // SHA-256 of "cam:<password>"
 
@@ -78,6 +83,7 @@ public class CamService extends Service {
                 .setSmallIcon(android.R.drawable.ic_menu_camera)
                 .build();
         startForeground(1, n);
+        armed = new File(getFilesDir(), ARMED_FLAG).exists();
         running = true;
         new Thread(new Runnable() { public void run() { acceptLoop(); } }, "echocam-accept").start();
     }
@@ -135,8 +141,13 @@ public class CamService extends Service {
             String request = in.readLine();
             if (request == null) return;
             String auth = null;
+            int contentLength = 0;
             for (String h; (h = in.readLine()) != null && !h.isEmpty(); ) {
                 if (h.regionMatches(true, 0, "Authorization:", 0, 14)) auth = h.substring(14).trim();
+                if (h.regionMatches(true, 0, "Content-Length:", 0, 15)) {
+                    try { contentLength = Math.min(1024, Integer.parseInt(h.substring(15).trim())); }
+                    catch (NumberFormatException ignored) { }
+                }
             }
             String[] parts = request.split(" ");
             String path = parts.length > 1 ? parts[1] : "/";
@@ -150,6 +161,19 @@ public class CamService extends Service {
                         + "Content-Length: 0\r\nConnection: close\r\n\r\n");
                 return;
             }
+            if (path.equals("/arm")) {
+                char[] body = new char[contentLength];
+                int got = 0;
+                for (int r; got < contentLength && (r = in.read(body, got, contentLength - got)) > 0; ) got += r;
+                setArmed(new String(body, 0, got).toLowerCase().contains("true"));
+                status(out);
+                return;
+            }
+            if ((path.equals("/snapshot.jpg") || path.equals("/stream.mjpg")) && !armed) {
+                write(out, "HTTP/1.0 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 15\r\n"
+                        + "Connection: close\r\n\r\ncamera disarmed");
+                return;
+            }
             sock.setSoTimeout(0);
             switch (path) {
                 case "/snapshot.jpg": snapshot(out); break;
@@ -159,6 +183,16 @@ public class CamService extends Service {
             }
         } catch (Exception e) {
             Log.w(TAG, "client: " + e);
+        }
+    }
+
+    private void setArmed(boolean on) {
+        File f = new File(getFilesDir(), ARMED_FLAG);
+        try { if (on) f.createNewFile(); else f.delete(); } catch (IOException e) { Log.w(TAG, "armed flag: " + e); }
+        armed = on;
+        Log.i(TAG, on ? "armed" : "disarmed");
+        if (!on) {   // open streams notice within one frame and close; this wakes any waiting ones
+            synchronized (frameLock) { frameLock.notifyAll(); }
         }
     }
 
@@ -195,16 +229,17 @@ public class CamService extends Service {
             write(out, "HTTP/1.0 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=echocamframe\r\n"
                     + "Cache-Control: no-store\r\nConnection: close\r\n\r\n");
             long last = 0;   // seq starts at 0 with no frame yet, so this waits for the first one
-            while (running) {
+            while (running && armed) {
                 byte[] img;
                 long cur;
                 synchronized (frameLock) {
                     long deadline = SystemClock.elapsedRealtime() + 5000;
-                    while ((seq == last || jpeg == null) && running) {
+                    while ((seq == last || jpeg == null) && running && armed) {
                         long left = deadline - SystemClock.elapsedRealtime();
                         if (left <= 0) throw new IOException("no frames from camera");
                         frameLock.wait(left);
                     }
+                    if (!running || !armed || jpeg == null) break;
                     img = jpeg;
                     cur = seq;
                 }
@@ -222,7 +257,7 @@ public class CamService extends Service {
     private void status(OutputStream out) throws IOException {
         String body;
         synchronized (camLock) {
-            body = "{\"camera_open\":" + (cam != null) + ",\"clients\":" + clients
+            body = "{\"armed\":" + armed + ",\"camera_open\":" + (cam != null) + ",\"clients\":" + clients
                     + ",\"width\":" + width + ",\"height\":" + height + "}";
         }
         byte[] b = body.getBytes(StandardCharsets.UTF_8);
