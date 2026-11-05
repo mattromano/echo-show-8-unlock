@@ -7,7 +7,17 @@ const SCENES = { favorites: ['Bright', 'Read', 'Relax', 'Concentrate', 'Dimmed',
 let sceneList = [];
 
 function isCompact() { return window.innerHeight <= 560; }
-function applyCompact() { document.body.classList.toggle('compact', isCompact()); }
+let indoorHome = null;
+function applyCompact() {
+  const c = isCompact();
+  document.body.classList.toggle('compact', c);
+  // Room temperatures: in the weather card normally, on the bottom row in compact mode.
+  const el = $('#indoor');
+  if (!el) return;
+  if (!indoorHome) indoorHome = { parent: el.parentNode, next: el.nextSibling };
+  const target = c ? $('#home > .bottom') : indoorHome.parent;
+  if (el.parentNode !== target) target.insertBefore(el, c ? target.firstChild : indoorHome.next);
+}
 
 function sceneRank(name) {
   const i = SCENES.favorites.indexOf(name);

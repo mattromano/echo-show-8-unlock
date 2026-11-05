@@ -328,6 +328,9 @@ body.compact #scenes {
 .scenes-empty { margin: auto; text-align: center; color: var(--muted); font-size: 15px; }
 /* Show 5 has no video apps: no app drawer button or now-playing card. */
 body.compact #btn-all, body.compact #np { display: none !important; }
-/* Room-temperature chips take the height the scene buttons need on the Show 5. */
-body.compact #indoor { display: none !important; }
+/* Room temperatures move from the weather card to the free bottom row (scenes.js moves the node). */
+body.compact #home > .bottom { display: flex; align-items: center; padding-right: 180px; }
+body.compact #home > .bottom .indoor { flex: 1; border-top: 0; padding-top: 0; max-width: 520px; }
+body.compact #home > .bottom .it { padding: 8px 12px; font-size: 14px; background: var(--card); border: 1px solid var(--line); }
+body.compact #home > .bottom .it b { font-size: 18px; }
 body.compact .scene-list { grid-auto-rows: 40px; }

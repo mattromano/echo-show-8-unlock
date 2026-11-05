@@ -64,7 +64,7 @@ res/mipmap-xxhdpi/           generated launcher icon
 ## Compact layout (Echo Show 5)
 
 When the screen is 560 px tall or less (the Show 5 is 960×480), `scenes.js` adds `body.compact`:
-the app tiles, the app-drawer button, the now-playing card and the room-temperature chips are hidden,
+the app tiles, the app-drawer button and the now-playing card are hidden, the room-temperature chips move to the bottom row,
 and a **Hue scenes** card takes the tiles' place. Room chips across the top pick the room (remembered in `scenes.room`),
 then **Off** plus that room's scenes, favourites first (Bright, Read, Relax, Concentrate, Dimmed, Nightlight).
 The Show 8 layout is unchanged.
