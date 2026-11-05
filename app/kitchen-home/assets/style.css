@@ -299,3 +299,35 @@ input[type=range] { width: 100%; height: 40px; accent-color: var(--accent); }
 /* Pop-ups sit over a busy home screen: make them solid so text behind doesn't bleed through. */
 .modal { background: rgba(0, 0, 0, .72); }
 .modal .modal-card { background: rgba(16, 21, 29, .97); }
+
+/* ---- Compact layout (Echo Show 5, 960x480): Hue scenes replace the app tiles (scenes.js) ---- */
+#scenes { display: none; }
+body.compact #home > .apps { display: none; }
+body.compact #scenes {
+  grid-area: apps; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 14px; min-height: 0; overflow: hidden;
+}
+.scene-rooms { display: flex; gap: 8px; overflow-x: auto; flex: none; scrollbar-width: none; }
+.scene-rooms::-webkit-scrollbar, .scene-list::-webkit-scrollbar { display: none; }
+.scene-room {
+  flex: none; padding: 6px 14px; border-radius: 999px; font-size: 14px;
+  background: transparent; color: var(--muted); border: 1px solid var(--line);
+}
+.scene-room.sel { color: #111; background: var(--accent); border-color: var(--accent); }
+.scene-list {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px;
+  gap: 8px; overflow-y: auto; min-height: 0; align-content: start;
+}
+.scene {
+  border-radius: 12px; background: var(--card-2); color: var(--text); border: 1px solid var(--line);
+  font-size: 14px; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.scene:active { transform: scale(.96); }
+.scene.sel { border-color: var(--accent); color: var(--accent-2); }
+.scene.off { color: var(--muted); }
+.scenes-empty { margin: auto; text-align: center; color: var(--muted); font-size: 15px; }
+/* Show 5 has no video apps: no app drawer button or now-playing card. */
+body.compact #btn-all, body.compact #np { display: none !important; }
+/* Room-temperature chips take the height the scene buttons need on the Show 5. */
+body.compact #indoor { display: none !important; }
+body.compact .scene-list { grid-auto-rows: 40px; }
