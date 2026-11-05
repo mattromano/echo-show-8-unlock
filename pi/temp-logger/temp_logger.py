@@ -83,16 +83,80 @@ def db():
     return con
 
 
+# Spike filter. DHT22/AM2302 sensors (the Living room one via Home Assistant) now and then return a
+# corrupted reading, typically exactly half the real value (23.0 C -> 11.5 C, 63% -> 32%), for one sample.
+# A reading that jumps more than these limits from the room's last stored reading (taken within
+# SPIKE_WINDOW) is held back. If the next reading agrees with it, it was a real change and is stored;
+# otherwise it is dropped. Either way the chart never shows a one-sample spike.
+SPIKE_TEMP_F = 6.0
+SPIKE_HUM = 15.0
+SPIKE_WINDOW = 20 * 60
+held = {}  # room -> (ts, temp_f, humidity) waiting for confirmation
+
+
+def jumps(a, b):
+    """True if reading b (temp_f, humidity) is implausibly far from reading a."""
+    if abs(b[0] - a[0]) > SPIKE_TEMP_F:
+        return True
+    return a[1] is not None and b[1] is not None and abs(b[1] - a[1]) > SPIKE_HUM
+
+
+def last_stored(con, room, now):
+    r = con.execute('SELECT ts, temp_f, humidity FROM readings WHERE room = ? AND ts >= ? ORDER BY ts DESC LIMIT 1',
+                    (room, now - SPIKE_WINDOW)).fetchone()
+    return None if r is None else (r[1], r[2])
+
+
+def accept(con, room, now, reading):
+    """Applies the spike filter. Returns the rows to store for this room (0, 1 or 2)."""
+    prev = last_stored(con, room, now)
+    pending = held.pop(room, None)
+    if pending and not jumps(pending[1:], reading):
+        print('%s: jump confirmed by next reading, storing it' % room, flush=True)
+        return [(pending[0], room) + pending[1:], (now, room) + reading]
+    if prev is None or not jumps(prev, reading):
+        return [(now, room) + reading]
+    held[room] = (now,) + reading
+    print('%s: holding suspicious reading %.1f F / %s%% (last %.1f F / %s%%)'
+          % (room, reading[0], reading[1], prev[0], prev[1]), flush=True)
+    return []
+
+
+def clean_history(dry_run=False):
+    """Deletes stored one-sample spikes: a reading that jumps away from both neighbours (same room,
+    each within SPIKE_WINDOW) while the neighbours agree with each other."""
+    con = db()
+    bad = []
+    for (room,) in con.execute('SELECT DISTINCT room FROM readings').fetchall():
+        rows = con.execute('SELECT rowid, ts, temp_f, humidity FROM readings WHERE room = ? ORDER BY ts',
+                           (room,)).fetchall()
+        for p, c, n in zip(rows, rows[1:], rows[2:]):
+            if n[1] - p[1] > 2 * SPIKE_WINDOW:
+                continue
+            if jumps(p[2:], c[2:]) and jumps(n[2:], c[2:]) and not jumps(p[2:], n[2:]):
+                bad.append(c[0])
+                print('%s %s: %.1f F / %s%% (neighbours %.1f / %.1f F)' % (
+                    room, time.strftime('%m-%d %H:%M', time.localtime(c[1])), c[2], c[3], p[2], n[2]), flush=True)
+    if bad and not dry_run:
+        con.executemany('DELETE FROM readings WHERE rowid = ?', [(b,) for b in bad])
+        con.commit()
+    con.close()
+    print('%s %d spike(s)' % ('found' if dry_run else 'deleted', len(bad)), flush=True)
+
+
 def log_once():
     now = int(time.time())
     rows = []
+    con = db()
     for src in load_sources():
         try:
             tf, h = read_source(src)
             tf += float(src.get('offset_f', 0))
-            rows.append((now, src['room'], round(tf, 2), None if h is None else round(float(h), 1)))
+            reading = (round(tf, 2), None if h is None else round(float(h), 1))
+            rows += accept(con, src['room'], now, reading)
         except Exception as e:
             print('read failed for %s: %s' % (src.get('room'), e), flush=True)
+    con.close()
     if rows:
         con = db()
         con.executemany('INSERT INTO readings VALUES (?, ?, ?, ?)', rows)
@@ -161,5 +225,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
+    import sys
+    if sys.argv[1:2] == ['--clean']:      # python3 temp_logger.py --clean [--dry-run]
+        clean_history(dry_run='--dry-run' in sys.argv)
+        sys.exit(0)
     threading.Thread(target=logger_loop, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', PORT), Handler).serve_forever()
