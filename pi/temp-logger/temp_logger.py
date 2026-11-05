@@ -8,6 +8,7 @@ It serves the history for the Echo's dashboard:
 
   GET http://<pi>:8766/history?hours=24     -> {"series": {"Office": [[ts, temp_f, humidity|null], ...], ...}}
   GET http://<pi>:8766/latest               -> last reading per room
+  GET http://<pi>:8766/                     -> phone/browser dashboard (dashboard.html)
 
 Config: /etc/kitchen-logger/sources.json (see sources.example.json). Home Assistant token: /etc/kitchen-logger/ha_token
 Only the Python standard library is used.
@@ -202,6 +203,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         try:
+            if u.path in ('/', '/dashboard'):
+                # Phone/browser version of the dashboard (dashboard.html next to this script).
+                with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dashboard.html'), 'rb') as f:
+                    page = f.read()
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.send_header('Cache-Control', 'no-cache')
+                self.end_headers()
+                self.wfile.write(page)
+                return
             if u.path == '/history':
                 hours = float(parse_qs(u.query).get('hours', ['24'])[0])
                 body = history(min(max(hours, 1), 24 * 400))

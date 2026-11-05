@@ -76,3 +76,12 @@ The ~0.9 °F gap matches the AcuRite sitting on the floor while the HAT is at de
 - Spike filter: the Living room DHT22 sometimes reports exactly half the real value (23.0 °C read as 11.5 °C, 63% as 32%) for a single sample. The logger holds back any reading that jumps more than 6 °F or 15% from the last one. If the next reading agrees with it, it's stored as a real change; if not, it's dropped. `python3 ~/temp-logger/temp_logger.py --clean [--dry-run]` (with `KL_DB=/var/lib/kitchen-logger/temps.db`) removes spikes that were already stored. First run 2026-11-05 removed 3; backup at `temps.db.bak-20261105-0801`.
 - Install/update: `scp -r pi/temp-logger pi@192.168.4.34:/home/pi/` then `ssh pi@192.168.4.34 'bash ~/temp-logger/install.sh'`.
 - Kitchen Home's dashboard (`assets/dashboard.js`) opens when you tap the room temperatures; it offers 24 h / 7 day / 30 day views.
+- Phone/browser version: `http://192.168.4.34:8766/` serves `pi/temp-logger/dashboard.html`. It has the same colours and toggles (Temperature/Humidity, 24 h/7 d/30 d, Outside), and you can touch the chart to read values at any time. Choices are remembered per browser. Add it to the phone's home screen.
+
+## Remote access (Tailscale on the Office Pi)
+
+Tailscale (1.104.5, from its signed apt repo `pkgs.tailscale.com/stable/raspbian bullseye`, set up 2026-11-05) puts the Office Pi on a private network with your phone. Nothing is exposed to the internet and no router changes are needed.
+
+- The Pi's Tailscale name is `office-pi`. The dashboard from anywhere is `http://office-pi:8766/`, or the Pi's `100.x.y.z` address from `tailscale ip -4`.
+- **Phone:** install the Tailscale app, sign in with the same account, and keep it connected. If you want, turn on "VPN On Demand" (iOS) or "Always-on VPN" (Android).
+- **Logged out (for example after the key expired):** run `sudo tailscale up --hostname=office-pi` on the Pi and open the link it prints. To stop it expiring every 180 days, disable key expiry for `office-pi` in the Tailscale admin console.
