@@ -342,3 +342,21 @@ body.compact #home > .bottom .indoor { flex: 1; border-top: 0; padding-top: 0; m
 body.compact #home > .bottom .it { padding: 8px 12px; font-size: 14px; background: var(--card); border: 1px solid var(--line); }
 body.compact #home > .bottom .it b { font-size: 18px; }
 body.compact .scene-list { grid-auto-rows: 40px; }
+
+/* ---- quote of the day (quote.js) ---- */
+.quote { margin-top: 16px; max-width: 560px; cursor: pointer; text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+.quote .q-text { font-size: 17px; line-height: 1.4; font-style: italic; font-weight: 300; color: rgba(238,242,246,.92);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.quote .q-src { margin-top: 5px; font-size: 13px; color: rgba(238,242,246,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Show 5: two short lines and no book line (it's in the tap view), so the scenes keep their space. */
+body.compact .quote { margin-top: 6px; max-width: 400px; }
+body.compact .quote .q-text { font-size: 13px; line-height: 1.3; -webkit-line-clamp: 2; }
+body.compact .quote .q-src { display: none; }
+body.compact .clock { font-size: 96px; }
+body.compact .date { margin-top: 4px; }
+#quote-sheet { background: #080b0f; }
+.quote-big { flex: 1; display: flex; flex-direction: column; justify-content: center; max-width: 900px; margin: 0 auto; padding: 0 20px 30px; }
+.quote-big p { margin: 0 0 22px; font-size: 32px; line-height: 1.4; font-weight: 300; font-style: italic; }
+.quote-book { font-size: 20px; }
+.quote-author { font-size: 16px; margin-top: 4px; }
+body.compact .quote-big p { font-size: 24px; margin-bottom: 14px; }

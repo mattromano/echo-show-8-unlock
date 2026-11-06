@@ -78,6 +78,19 @@ The ~0.9 °F gap matches the AcuRite sitting on the floor while the HAT is at de
 - Kitchen Home's dashboard (`assets/dashboard.js`) opens when you tap the room temperatures; it offers 24 h / 7 day / 30 day views.
 - Phone/browser version: `http://192.168.4.34:8766/` serves `pi/temp-logger/dashboard.html`. It has the same colours and toggles (Temperature/Humidity, 24 h/7 d/30 d, Outside), and you can touch the chart to read values at any time. Choices are remembered per browser. Add it to the phone's home screen.
 
+## Quote of the day (Office Pi, port 8767)
+
+`pi/daily-quote/daily_quote.py` runs as `daily-quote` on the Office Pi. Once a day it pulls your Kindle highlights from Readwise, the same account `~/pitools/Kindle_Highlight_Emailer.py` emails from.
+
+- **One quote per day.** `GET :8767/quote` returns that day's highlight: `text`, `title`, `author`. Every Echo gets the same quote that day.
+- **No repeats.** Highlights are shown in a fixed shuffled order, so none repeats until all have been shown.
+- **What's left out:** highlights longer than 320 characters (`max_chars`), and book 10962843, as the email script did. Both can be changed in `/etc/daily-quote/config.json`. On 2026-11-05 that left 300 of 677 highlights.
+- **Offline:** if Readwise can't be reached, it keeps serving from yesterday's list (`/var/lib/daily-quote/highlights.json`). `?refresh=1` forces a new download.
+- **Token:** in `/etc/daily-quote/readwise_token` (mode 600), never committed. To change it, run `scripts\set-readwise-token.ps1` from the PC; `-UpdateEmailer` also swaps it in the email script.
+- **Install/update:** `scp -r pi/daily-quote pi@192.168.4.34:/home/pi/`, then `ssh pi@192.168.4.34 'bash ~/daily-quote/install.sh'`.
+- **On the Echos:** `assets/quote.js` shows it under the date, clipped. On the Show 5 it's two lines with no book line. Tap it for the full quote, the book and the author.
+- **Security note (2026-11-05):** `github.com/mattromano/pitools` is **public**, and `Kindle_Highlight_Emailer.py` there has the Readwise token written into it. Make a new token at https://readwise.io/access_token, then run `scripts\set-readwise-token.ps1 -UpdateEmailer`. Better still, have the email script read the token file instead of keeping it in the code.
+
 ## Remote access (Tailscale on the Office Pi)
 
 Tailscale (1.104.5, from its signed apt repo `pkgs.tailscale.com/stable/raspbian bullseye`, set up 2026-11-05) puts the Office Pi on a private network with your phone. Nothing is exposed to the internet and no router changes are needed.

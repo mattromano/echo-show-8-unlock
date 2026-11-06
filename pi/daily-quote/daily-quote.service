@@ -1,0 +1,13 @@
+[Unit]
+Description=Kitchen Home quote of the day (Readwise highlights, JSON on :8767)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+ExecStart=/usr/bin/python3 /home/pi/daily-quote/daily_quote.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

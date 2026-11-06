@@ -22,6 +22,7 @@ as the HOME activity and shows a local HTML dashboard in a full-screen WebView.
   The alarm is a full-screen flash with WebAudio beeps, Stop or +1 min.
 - **Now playing** (0.5): album art, title and artist, with prev/play-pause/next for whatever app has an active media session (Spotify, SmartTube).
   This needs the notification listener (`MediaListener`) enabled; see setup below.
+- **Quote of the day**: one Kindle highlight a day (Readwise, via `pi/daily-quote` on the Office Pi at `:8767`) under the date. Tap it for the full quote, the book and the author. The last quote stays up if the Pi can't be reached.
 - **Idle screensaver** (0.5, **off by default** since the user prefers the dashboard always up; turn it on in Settings → Display): after 5 min (configurable) without a touch, a full-screen slideshow with a big clock, date and weather. Tap to wake. Not shown while a timer is ringing or a panel is open.
 
 ## Calendar card
