@@ -93,6 +93,8 @@ The ~0.9 °F gap matches the AcuRite sitting on the floor while the HAT is at de
 - **One quote per day.** `GET :8767/quote` returns that day's highlight: `text`, `title`, `author`. Every Echo gets the same quote that day.
 - **No repeats.** Highlights are shown in a fixed shuffled order, so none repeats until all have been shown.
 - **What's left out:** highlights longer than 320 characters (`max_chars`), and book 10962843, as the email script did. Both can be changed in `/etc/daily-quote/config.json`. On 2026-11-05 that left 300 of 677 highlights.
+  On 2026-11-06 *Race Marxism* (20614890) and *Why Social Justice Is Not Biblical Justice* (10962671) were also excluded, which leaves 287.
+  The config file lists the excluded titles under `_excluded`. That list is only a note to yourself; the service ignores it.
 - **Offline:** if Readwise can't be reached, it keeps serving from yesterday's list (`/var/lib/daily-quote/highlights.json`). `?refresh=1` forces a new download.
 - **Token:** in `/etc/daily-quote/readwise_token` (mode 600), never committed. To change it, run `scripts\set-readwise-token.ps1` from the PC; `-UpdateEmailer` also swaps it in the email script.
 - **Install/update:** `scp -r pi/daily-quote pi@192.168.4.34:/home/pi/`, then `ssh pi@192.168.4.34 'bash ~/daily-quote/install.sh'`.
