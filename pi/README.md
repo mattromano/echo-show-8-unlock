@@ -73,7 +73,15 @@ The ~0.9 °F gap matches the AcuRite sitting on the floor while the HAT is at de
 - `GET :8766/history?hours=24`: per-room series, averaged into buckets so ranges up to 30+ days stay small. `GET :8766/latest`: the last reading per room.
 - The Home Assistant token lives in `/etc/kitchen-logger/ha_token` (mode 600). Set it with `scripts\set-logger-token.ps1`. It is never committed.
 - Per-room calibration: `offset_f` in sources.json (Living room +1.4 �F for now).
-- Spike filter: the Living room DHT22 sometimes reports exactly half the real value (23.0 °C read as 11.5 °C, 63% as 32%) for a single sample. The logger holds back any reading that jumps more than 6 °F or 15% from the last one. If the next reading agrees with it, it's stored as a real change; if not, it's dropped. `python3 ~/temp-logger/temp_logger.py --clean [--dry-run]` (with `KL_DB=/var/lib/kitchen-logger/temps.db`) removes spikes that were already stored. First run 2026-11-05 removed 3; backup at `temps.db.bak-20261105-0801`.
+- **Spike filter:** the Living room DHT22 sometimes gives a bad reading. It can be half the real value, or a few °F or % off, such as 64 °F in a 75.5 °F room or 53% when it's really 60%.
+  - Home Assistant keeps showing the bad value until its next good read, so one glitch often lasts **two** 5-minute samples. That's why the first filter, which only caught single-sample spikes, let some through.
+  - The logger holds back any reading that jumps more than **3 °F or 5%** from the last stored reading.
+  - As soon as a reading matches the last stored one again, the held readings are dropped.
+  - If 3 held readings in a row agree with each other, the jump is real and they're all stored, about 15 minutes late.
+  - Outside (Open-Meteo) isn't filtered, because its hourly steps are real.
+- **Cleaning stored spikes:** `python3 ~/temp-logger/temp_logger.py --clean [--dry-run]` (with `KL_DB=/var/lib/kitchen-logger/temps.db`) removes spikes that were already stored, including two-sample ones.
+  - 2026-11-05: removed 3 (backup `temps.db.bak-20261105-0801`).
+  - 2026-11-06: removed 6 more (backup `temps.db.bak-20261106-*`).
 - Install/update: `scp -r pi/temp-logger pi@192.168.4.34:/home/pi/` then `ssh pi@192.168.4.34 'bash ~/temp-logger/install.sh'`.
 - Kitchen Home's dashboard (`assets/dashboard.js`) opens when you tap the room temperatures; it offers 24 h / 7 day / 30 day views.
 - Phone/browser version: `http://192.168.4.34:8766/` serves `pi/temp-logger/dashboard.html`. It has the same colours and toggles (Temperature/Humidity, 24 h/7 d/30 d, Outside), and you can touch the chart to read values at any time. Choices are remembered per browser. Add it to the phone's home screen.

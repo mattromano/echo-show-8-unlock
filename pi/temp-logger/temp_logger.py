@@ -85,14 +85,17 @@ def db():
 
 
 # Spike filter. DHT22/AM2302 sensors (the Living room one via Home Assistant) now and then return a
-# corrupted reading, typically exactly half the real value (23.0 C -> 11.5 C, 63% -> 32%), for one sample.
+# corrupted reading (half the real value, or a few degrees / percent off). Home Assistant keeps showing
+# that bad value until the next good read, so one glitch often lasts two of our 5-minute samples.
 # A reading that jumps more than these limits from the room's last stored reading (taken within
-# SPIKE_WINDOW) is held back. If the next reading agrees with it, it was a real change and is stored;
-# otherwise it is dropped. Either way the chart never shows a one-sample spike.
-SPIKE_TEMP_F = 6.0
-SPIKE_HUM = 15.0
-SPIKE_WINDOW = 20 * 60
-held = {}  # room -> (ts, temp_f, humidity) waiting for confirmation
+# SPIKE_WINDOW) is held back. As soon as a reading agrees with the last stored one again, the held
+# readings are dropped as a glitch. Only when SPIKE_CONFIRM held readings in a row agree with each other
+# is the jump treated as a real change and stored (about 15 minutes late).
+SPIKE_TEMP_F = 3.0
+SPIKE_HUM = 5.0
+SPIKE_CONFIRM = 3
+SPIKE_WINDOW = 45 * 60
+held = {}  # room -> [(ts, temp_f, humidity), ...] waiting for confirmation
 
 
 def jumps(a, b):
@@ -109,35 +112,56 @@ def last_stored(con, room, now):
 
 
 def accept(con, room, now, reading):
-    """Applies the spike filter. Returns the rows to store for this room (0, 1 or 2)."""
+    """Applies the spike filter. Returns the rows to store for this room."""
     prev = last_stored(con, room, now)
-    pending = held.pop(room, None)
-    if pending and not jumps(pending[1:], reading):
-        print('%s: jump confirmed by next reading, storing it' % room, flush=True)
-        return [(pending[0], room) + pending[1:], (now, room) + reading]
+    pending = held.get(room, [])
     if prev is None or not jumps(prev, reading):
+        if pending:
+            print('%s: dropped %d glitch reading(s) %s' % (
+                room, len(pending), ', '.join('%.1f F / %s%%' % p[1:] for p in pending)), flush=True)
+        held.pop(room, None)
         return [(now, room) + reading]
-    held[room] = (now,) + reading
+    # Keep only the held readings that agree with this one; a run that keeps changing isn't settled yet.
+    pending = [p for p in pending if not jumps(p[1:], reading)] + [(now,) + reading]
+    if len(pending) >= SPIKE_CONFIRM:
+        held.pop(room, None)
+        print('%s: jump to %.1f F / %s%% confirmed by %d readings, storing it'
+              % (room, reading[0], reading[1], len(pending)), flush=True)
+        return [(p[0], room) + p[1:] for p in pending]
+    held[room] = pending
     print('%s: holding suspicious reading %.1f F / %s%% (last %.1f F / %s%%)'
           % (room, reading[0], reading[1], prev[0], prev[1]), flush=True)
     return []
 
 
 def clean_history(dry_run=False):
-    """Deletes stored one-sample spikes: a reading that jumps away from both neighbours (same room,
-    each within SPIKE_WINDOW) while the neighbours agree with each other."""
+    """Deletes stored glitches: a run of 1 to SPIKE_CONFIRM-1 readings that all jump away from the
+    reading before them, when the reading after the run agrees with the one before (same room, all
+    within SPIKE_WINDOW)."""
     con = db()
     bad = []
+    weather = {s['room'] for s in load_sources() if s['type'] == 'open-meteo'}
     for (room,) in con.execute('SELECT DISTINCT room FROM readings').fetchall():
+        if room in weather:
+            continue
         rows = con.execute('SELECT rowid, ts, temp_f, humidity FROM readings WHERE room = ? ORDER BY ts',
                            (room,)).fetchall()
-        for p, c, n in zip(rows, rows[1:], rows[2:]):
-            if n[1] - p[1] > 2 * SPIKE_WINDOW:
-                continue
-            if jumps(p[2:], c[2:]) and jumps(n[2:], c[2:]) and not jumps(p[2:], n[2:]):
+        i = 0
+        while i < len(rows) - 2:
+            p = rows[i]
+            run = 0
+            for k in range(1, SPIKE_CONFIRM):
+                if i + k + 1 >= len(rows) or not jumps(p[2:], rows[i + k][2:]):
+                    break
+                n = rows[i + k + 1]
+                if n[1] - p[1] <= SPIKE_WINDOW and not jumps(p[2:], n[2:]):
+                    run = k
+                    break
+            for c in rows[i + 1:i + 1 + run]:
                 bad.append(c[0])
-                print('%s %s: %.1f F / %s%% (neighbours %.1f / %.1f F)' % (
-                    room, time.strftime('%m-%d %H:%M', time.localtime(c[1])), c[2], c[3], p[2], n[2]), flush=True)
+                print('%s %s: %.1f F / %s%% (around it %.1f F / %s%%)' % (
+                    room, time.strftime('%m-%d %H:%M', time.localtime(c[1])), c[2], c[3], p[2], p[3]), flush=True)
+            i += run + 1
     if bad and not dry_run:
         con.executemany('DELETE FROM readings WHERE rowid = ?', [(b,) for b in bad])
         con.commit()
@@ -154,7 +178,10 @@ def log_once():
             tf, h = read_source(src)
             tf += float(src.get('offset_f', 0))
             reading = (round(tf, 2), None if h is None else round(float(h), 1))
-            rows += accept(con, src['room'], now, reading)
+            if src['type'] == 'open-meteo':  # weather data, not a sensor: real hourly steps, no glitches
+                rows.append((now, src['room']) + reading)
+            else:
+                rows += accept(con, src['room'], now, reading)
         except Exception as e:
             print('read failed for %s: %s' % (src.get('room'), e), flush=True)
     con.close()
