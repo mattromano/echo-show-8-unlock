@@ -13,7 +13,7 @@ as the HOME activity and shows a local HTML dashboard in a full-screen WebView.
 - **Weather** for ZIP 90245 (El Segundo) from [Open-Meteo](https://open-meteo.com/). It needs no API key, refreshes every 15 minutes, and falls back to the last cached forecast when offline.
 - **Six app tiles**, configurable in Settings. Defaults: Netflix, Hulu, Peacock, YouTube (SmartTube), Spotify, Settings.
 - **Philips Hue rooms**, via the bridge's local v1 API. Tap a room to toggle it; long-press for brightness.
-- **All-apps drawer** and **Settings**: Hue pairing, tile picker, and a night dim from 10 pm to 6 am.
+- **All-apps drawer** and **Settings**: Hue pairing and tile picker. The screen is never dimmed; it always uses the system brightness.
 - **Rotating photo background** (0.5): a slow cross-fade with a gentle zoom, changing every 60 s. Sources:
   - Bing's recent daily images (no key; toggle in Settings)
   - your own photos copied to **`/sdcard/Pictures/KitchenHome`** (Explorer: Echo Show 8 → Internal Storage → Pictures → KitchenHome)
