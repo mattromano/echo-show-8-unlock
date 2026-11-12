@@ -8,8 +8,7 @@ It serves the history for the Echo's dashboard:
 
   GET http://<pi>:8766/history?hours=24     -> {"series": {"Office": [[ts, temp_f, humidity|null], ...], ...}}
   GET http://<pi>:8766/latest               -> last reading per room
-  GET http://<pi>:8766/comfort              -> per-room dew point, humidity and how long it's been above 60%,
-                                               plus barometric pressure with its 3-hour trend (for Home Assistant)
+  GET http://<pi>:8766/comfort              -> per-room dew point, plus barometric pressure with its 3-hour trend
   GET http://<pi>:8766/summary              -> today's high/low per room, difference from Outside, sunrise warm-up
   GET http://<pi>:8766/system               -> Pi health (CPU temp, disks, uptime, load) and internet outages
   GET http://<pi>:8766/                     -> phone/browser dashboard (dashboard.html)
@@ -250,12 +249,9 @@ def latest():
     return out
 
 
-# ------------------------------------------------------------ comfort: dew point, damp air, pressure
-HUMID_RH = 60.0          # indoors above this, mould and dust mites thrive
-HUMID_WARN_S = 3 * 3600  # warn once a room has stayed above HUMID_RH this long
+# ------------------------------------------------------------ comfort: dew point and pressure (for the dashboards)
 HPA_TO_INHG = 0.0295300
 TREND_HPA = 1.0          # 3-hour change that counts as rising/falling; smaller is steady
-STALE_S = 45 * 60        # a room whose last reading is older than this is "stale" and never warns
 
 
 def dew_point_f(temp_f, rh):
@@ -274,18 +270,6 @@ def weather_rooms():
         return {'Outside'}
 
 
-def humid_since(con, room, now):
-    """Start of the current unbroken run of readings above HUMID_RH (gaps under 45 min), or None."""
-    rows = con.execute('SELECT ts, humidity FROM readings WHERE room = ? AND ts >= ? ORDER BY ts DESC',
-                       (room, now - 14 * 86400)).fetchall()
-    since = None
-    for ts, h in rows:
-        if h is None or h <= HUMID_RH or (since is not None and since - ts > 45 * 60):
-            break
-        since = ts
-    return since
-
-
 def pressure_info(con):
     out = {}
     for room, ts, hpa in con.execute('SELECT room, ts, hpa FROM pressure p WHERE ts = '
@@ -300,29 +284,16 @@ def pressure_info(con):
 
 
 def comfort():
-    now = int(time.time())
-    weather = weather_rooms()
+    """Latest dew point per room with humidity, and pressure with its 3-hour trend."""
     con = db()
     rooms = {}
     for room, ts, t, h in con.execute('SELECT room, ts, temp_f, humidity FROM readings r WHERE ts = '
                                       '(SELECT MAX(ts) FROM readings WHERE room = r.room)').fetchall():
-        if h is None:
-            continue
-        r = {'ts': ts, 'temp_f': round(t, 1), 'humidity': h, 'dew_point_f': dew_point_f(t, h)}
-        if now - ts > STALE_S:
-            # The sensor stopped reporting: don't keep a damp-air warning alive on an old reading.
-            r.update({'stale': True, 'humid': None, 'humid_since': None, 'humid_hours': None, 'humid_warning': False})
-        elif room not in weather:
-            since = humid_since(con, room, now)
-            r.update({'humid': h > HUMID_RH, 'humid_since': since,
-                      'humid_hours': None if since is None else round((now - since) / 3600, 1),
-                      'humid_warning': since is not None and now - since >= HUMID_WARN_S})
-        rooms[room] = r
+        if h is not None:
+            rooms[room] = {'ts': ts, 'temp_f': round(t, 1), 'humidity': h, 'dew_point_f': dew_point_f(t, h)}
     pressure = pressure_info(con)
     con.close()
-    return {'ts': now, 'humid_threshold': HUMID_RH, 'humid_warn_hours': HUMID_WARN_S / 3600,
-            'any_humid_warning': any(r.get('humid_warning') for r in rooms.values()),
-            'rooms': rooms, 'pressure': pressure}
+    return {'ts': int(time.time()), 'rooms': rooms, 'pressure': pressure}
 
 
 # ------------------------------------------------------------ today's summary

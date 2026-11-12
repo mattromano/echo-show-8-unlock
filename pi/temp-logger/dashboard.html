@@ -43,12 +43,8 @@
   svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
   #msg { color: var(--muted); font-size: 13px; }
   .room .x { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .room.warn { border-color: #E69F00; }
-  .room.warn .x b { color: var(--text); }
-  /* Damp-air banner, Today and System sections. Warnings use a ⚠ plus bold white text and an orange
-     border, never red vs green, so they read with colour blindness. */
-  .banner { border: 1px solid #E69F00; border-radius: 14px; padding: 9px 12px; background: var(--card); font-size: 14px; }
-  .banner b { font-weight: 600; }
+  /* Today and System sections. System warnings use a ⚠ plus bold white text and an orange border,
+     never red vs green, so they read with colour blindness. */
   section { display: flex; flex-direction: column; gap: 8px; }
   [hidden] { display: none !important; }
   h2 { margin: 6px 0 0; font-size: 16px; font-weight: 500; }
@@ -95,7 +91,6 @@
   </div>
   <button class="toggle" id="outside">Outside</button>
 </div>
-<div class="banner" id="humid-banner" hidden></div>
 <div class="rooms" id="rooms"></div>
 <div class="chart">
   <div id="readout">Touch the chart to read values.</div>
@@ -130,7 +125,7 @@ const save = (k, v) => { try { localStorage.setItem('temps.' + k, JSON.stringify
 
 let metric = pref('metric', 'temp'), hours = pref('hours', 24), outside = pref('outside', false), view = pref('view', 'lines');
 let data = null, geom = null, comfort = null, summary = null, system = null;
-const HUMID = 60; // % RH: above this is "too humid" (matches the logger's /comfort)
+const HUMID = 60; // % RH: the chart shades humidity above this as "too humid"
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clock = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const dur = (s) => (s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min' : s < 86400 ? (s / 3600).toFixed(1) + ' h' : (s / 86400).toFixed(1) + ' d');
@@ -229,35 +224,20 @@ function render() {
   const cr = (comfort && comfort.rooms) || {}, pr = (comfort && comfort.pressure) || {};
   $('#rooms').innerHTML = Object.keys(series).map((r) => {
     const s = series[r], c = cr[r], p = pr[r];
-    let big = fmt(s[s.length - 1][1]), extra = '', warn = false;
+    let big = fmt(s[s.length - 1][1]), extra = '';
     if (metric === 'pres' && p) {
       big = `${p.inhg.toFixed(2)}<small style="font-size:14px"> inHg</small>`;
       extra = `${p.hpa.toFixed(1)} hPa · ${p.trend ? TREND[p.trend] + ` (${p.change_3h_hpa > 0 ? '+' : ''}${p.change_3h_hpa} in 3 h)` : '3 h trend after 3 h of data'}`;
     } else if (metric !== 'pres' && c && c.dew_point_f !== null) {
       extra = `Dew point ${c.dew_point_f.toFixed(0)}°`;
-      if (c.humid_since) {
-        warn = c.humid_warning;
-        extra += ` · ${warn ? '⚠ ' : ''}<b>above ${HUMID}% for ${dur(comfort.ts - c.humid_since)}</b>`;
-      }
     }
-    return `<div class="room${warn ? ' warn' : ''}"><div class="n"><span class="dot" style="${swatch(r, color(r, data.rooms.indexOf(r)))}"></span>${r}</div>`
+    return `<div class="room"><div class="n"><span class="dot" style="${swatch(r, color(r, data.rooms.indexOf(r)))}"></span>${r}</div>`
       + `<div class="v">${big}</div>`
       + `<div class="mm">${fmt(Math.min(...s.map((p) => p[2])))} – ${fmt(Math.max(...s.map((p) => p[3])))}</div>`
       + (extra ? `<div class="x">${extra}</div>` : '') + '</div>';
   }).join('');
   $('#readout').textContent = view === 'hilo' ? 'Touch a bar to read its low and high.' : 'Touch the chart to read values.';
   draw(series);
-}
-
-// Damp-air banner: any indoor room above 60% for 3 hours or more.
-function renderComfort() {
-  const b = $('#humid-banner');
-  const damp = comfort ? Object.keys(comfort.rooms).filter((r) => comfort.rooms[r].humid_warning) : [];
-  b.hidden = !damp.length;
-  if (damp.length) {
-    b.innerHTML = `⚠ <b>Damp air</b>: ${damp.map((r) => `${esc(r)} above ${HUMID}% for ${dur(comfort.ts - comfort.rooms[r].humid_since)}`
-      + ` (dew point ${comfort.rooms[r].dew_point_f.toFixed(0)}°)`).join(', ')}. Run a dehumidifier or air out the room.`;
-  }
 }
 
 function renderToday() {
@@ -497,7 +477,7 @@ async function load() {
   // The extras load on their own, so one failing doesn't blank the chart. Relative URLs: also works via Tailscale.
   const getJ = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   [comfort, summary, system] = await Promise.all([getJ('comfort'), getJ('summary'), getJ('system')]);
-  renderComfort(); renderToday(); renderSystem();
+  renderToday(); renderSystem();
   if (data) render();
 }
 

@@ -84,21 +84,19 @@ The ~0.9 °F gap matches the AcuRite sitting on the floor while the HAT is at de
   - 2026-11-05: removed 3 (backup `temps.db.bak-20261105-0801`).
   - 2026-11-06: removed 6 more (backup `temps.db.bak-20261106-*`).
 - **Pressure** (added 2026-11-12): the Office Sense HAT's `pressure_hpa` is logged every 5 minutes into its own `pressure` table. `/history` returns it under `pressure` (hPa, `[ts, avg, min, max]`). The dashboards chart it in hPa and show inHg. The 3-hour trend counts as rising or falling at a change of at least 1 hPa, otherwise steady.
-- **Dew point and damp air:** `GET :8766/comfort` is meant for Home Assistant alerts. A room's `humid_since` is the start of its current unbroken run above 60%; `humid_warning` turns true after 3 hours. Example:
+- **Dew point:** `GET :8766/comfort` gives the dashboards each room's latest dew point, plus the pressure with its 3-hour trend:
   ```json
-  {"ts": 1794524613, "humid_threshold": 60.0, "humid_warn_hours": 3.0, "any_humid_warning": true,
-   "rooms": {"Bedroom": {"ts": 1794524608, "temp_f": 73.9, "humidity": 71.6, "dew_point_f": 64.1,
-                         "humid": true, "humid_since": 1794345186, "humid_hours": 49.8, "humid_warning": true},
-             "Outside": {"ts": 1794524608, "temp_f": 70.5, "humidity": 76.0, "dew_point_f": 62.6}},
-   "pressure": {"Office": {"ts": 1794524608, "hpa": 1012.6, "inhg": 29.9, "change_3h_hpa": null, "trend": null}}}
+  {"ts": 1794525182, "rooms": {"Bedroom": {"ts": 1794525177, "temp_f": 73.8, "humidity": 71.5, "dew_point_f": 64.0}, ...},
+   "pressure": {"Office": {"ts": 1794525177, "hpa": 1012.6, "inhg": 29.9, "change_3h_hpa": null, "trend": null}}}
   ```
-  Outside gets a dew point only, with no damp-air fields. If a room's last reading is more than 45 minutes old, it gets `"stale": true` and never warns, so an offline sensor can't keep an alert going. An internet check that fails in the first 3 minutes after the Pi boots isn't logged as an outage. Office has no humidity yet: its HTS221 doesn't answer on I2C.
+  The Humidity chart shades everything above 60% as "too humid". There is no damp-air alert: it was built on 2026-11-12, then dropped at the user's request. Office has no humidity yet: its HTS221 doesn't answer on I2C.
+  An internet check that fails in the first 3 minutes after the Pi boots isn't logged as an outage.
 - **Today:** `GET :8766/summary` gives each room's high and low with their times, plus the average difference from Outside. The `warm_rate_f_per_h` value is the rise over the first 3 hours after sunrise; sunrise comes from Open-Meteo for the Outside location. `warmed_fastest` names the room with the highest rate.
 - **System:** `GET :8766/system` gives each Pi's health and the internet outages.
   - Pi health: CPU temperature, uptime, load, and the root disk plus anything mounted under `/mnt` or `/media`. It comes from each sensor Pi's `:8765/health`. The Home Assistant Pi has no sensor service, so it only shows whether its API answers and its `sensor.memory_free`.
   - Warnings: a disk over 85% full, or a CPU over 75 °C.
   - Internet: checked every minute with a TCP connect to 1.1.1.1:443 and 8.8.8.8:53, and counted as down only if both fail. Outages go in the `outages` table. An outage still open when the logger restarts is closed at its last failed check.
-- The phone page shows all of these: a Pressure toggle, a "too humid" band above 60%, dew points, a damp-air banner, a Today table and a System section. The Echo dashboard has Pressure, the humid band, and dew point with a damp-air warning in the legend. The Today and System sections are on the phone page only.
+- The phone page shows all of these: a Pressure toggle, a "too humid" band above 60%, dew points, a Today table and a System section. The Echo dashboard has Pressure, the humid band, and dew points in the legend. The Today and System sections are on the phone page only.
 - Install/update: `scp -r pi/temp-logger pi@192.168.4.34:/home/pi/` then `ssh pi@192.168.4.34 'bash ~/temp-logger/install.sh'`.
 - Kitchen Home's dashboard (`assets/dashboard.js`) opens when you tap the room temperatures; it offers 24 h / 7 day / 30 day ranges and three views:
   - **Lines:** the readings. At 7 d / 30 d they're lightly smoothed (4 h / 12 h) and still end on the current reading.

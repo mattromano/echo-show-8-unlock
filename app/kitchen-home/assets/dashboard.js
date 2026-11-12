@@ -221,10 +221,9 @@ let dashMetric = store.get('dash.metric', 'temp');
 let dashView = store.get('dash.view', 'lines');
 let dashOutside = store.get('dash.outside', false); // hidden by default: it squashes the indoor lines
 let dashData = null;
-let dashComfort = null; // the logger's /comfort: dew points, damp-air runs, pressure trend
-const HUMID = 60; // % RH above which a room counts as too humid (matches the logger)
+let dashComfort = null; // the logger's /comfort: dew points and the pressure trend
+const HUMID = 60; // % RH: the Humidity chart shades everything above this as "too humid"
 const TREND = { rising: '↑', falling: '↓', steady: '→' };
-const fmtDur = (s) => (s < 86400 ? (s / 3600).toFixed(1) + ' h' : (s / 86400).toFixed(1) + ' d');
 
 function renderDashboard() {
   if (!dashData) return;
@@ -245,10 +244,9 @@ function renderDashboard() {
       extra = `${p.hpa.toFixed(1)} hPa · ${p.trend ? `${TREND[p.trend]} ${p.trend}` : 'trend after 3 h of data'}`;
     } else if (!isPres && c && c.dew_point_f !== null && c.dew_point_f !== undefined) {
       extra = `dew ${c.dew_point_f.toFixed(0)}°`;
-      if (c.humid_since && c.humid_warning) extra += ` · ⚠ over ${HUMID}% ${fmtDur(dashComfort.ts - c.humid_since)}`;
     }
     const range = `${fmt(Math.min.apply(null, s.map((q) => q[2])))}–${fmt(Math.max.apply(null, s.map((q) => q[3])))}`;
-    return `<div class="dl${c && c.humid_warning && !isPres ? ' warn' : ''}"><span class="dot" style="${swatch(r, roomColor(r, rooms.indexOf(r)))}"></span>`
+    return `<div class="dl"><span class="dot" style="${swatch(r, roomColor(r, rooms.indexOf(r)))}"></span>`
       + `<span class="n">${r}</span><span class="v">${v}</span>`
       + `<span class="mm">${isPres ? extra : range + (extra ? ' · ' + extra : '')}</span></div>`;
   }).join('');
@@ -279,7 +277,7 @@ async function loadDashboard() {
   Object.keys(pres).forEach((r) => { if (rooms.indexOf(r) < 0) rooms.push(r); });
   dashData = { rooms, temps, hums, pres, hours: dashHours };
   renderDashboard();
-  // Dew points, damp-air runs and the pressure trend; the chart doesn't wait for it.
+  // Dew points and the pressure trend; the chart doesn't wait for it.
   try { dashComfort = await fetchJson(`${loggerUrl()}/comfort`, {}, 8000); renderDashboard(); } catch (e) { /* older logger */ }
 }
 
