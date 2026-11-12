@@ -203,16 +203,18 @@ def logger_loop():
 
 
 def history(hours):
-    """Readings for the last `hours`, averaged into buckets so long ranges stay small (<= ~300 points/room)."""
+    """Readings for the last `hours`, averaged into buckets so long ranges stay small (<= ~300 points/room).
+    Each point is [ts, temp, hum, temp_min, temp_max, hum_min, hum_max]; the min/max feed the High/Low chart."""
     since = int(time.time()) - int(hours * 3600)
     bucket = max(EVERY, int(hours * 3600 / 300) // EVERY * EVERY)
     con = db()
     cur = con.execute(
-        'SELECT room, (ts / ?) * ? AS b, AVG(temp_f), AVG(humidity) FROM readings '
-        'WHERE ts >= ? GROUP BY room, b ORDER BY b', (bucket, bucket, since))
+        'SELECT room, (ts / ?) * ? AS b, AVG(temp_f), AVG(humidity), MIN(temp_f), MAX(temp_f), MIN(humidity), MAX(humidity) '
+        'FROM readings WHERE ts >= ? GROUP BY room, b ORDER BY b', (bucket, bucket, since))
+    r1 = lambda v: None if v is None else round(v, 1)
     series = {}
-    for room, b, t, h in cur:
-        series.setdefault(room, []).append([b, round(t, 2), None if h is None else round(h, 1)])
+    for room, b, t, h, tlo, thi, hlo, hhi in cur:
+        series.setdefault(room, []).append([b, round(t, 2), r1(h), round(tlo, 2), round(thi, 2), r1(hlo), r1(hhi)])
     con.close()
     return {'hours': hours, 'bucket_s': bucket, 'series': series}
 

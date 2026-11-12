@@ -59,6 +59,11 @@
     <button data-hours="168">7 d</button>
     <button data-hours="720">30 d</button>
   </div>
+  <div class="seg" id="view">
+    <button data-view="lines">Lines</button>
+    <button data-view="avg">Average</button>
+    <button data-view="hilo">High/Low</button>
+  </div>
   <button class="toggle" id="outside">Outside</button>
 </div>
 <div class="rooms" id="rooms"></div>
@@ -77,7 +82,7 @@ const $ = (s) => document.querySelector(s);
 const pref = (k, d) => { try { const v = localStorage.getItem('temps.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem('temps.' + k, JSON.stringify(v)); } catch (e) {} };
 
-let metric = pref('metric', 'temp'), hours = pref('hours', 24), outside = pref('outside', false);
+let metric = pref('metric', 'temp'), hours = pref('hours', 24), outside = pref('outside', false), view = pref('view', 'lines');
 let data = null, geom = null;
 
 function fmtTick(ts, h) {
@@ -86,6 +91,66 @@ function fmtTick(ts, h) {
   return (d.getMonth() + 1) + '/' + d.getDate();
 }
 const fmt = (v) => metric === 'hum' ? Math.round(v) + '%' : v.toFixed(1) + '°';
+const gapLimit = (h) => Math.max(900, h * 3600 / 100); // a longer gap breaks the line (a Pi was offline)
+const orDefault = (v, d) => (v === null || v === undefined ? d : v);
+
+/* Three views of the same readings:
+ *   Lines    - the readings. 7 d / 30 d are lightly smoothed so heating spikes don't tangle the lines.
+ *   Average  - a moving average over a long window (2 h / 1 day / 3 days): just the trend.
+ *   High/Low - a bar per room for each day (24 h: each 3 hours) from its lowest to its highest reading. */
+const LINE_WIN = (h) => (h <= 24 ? 0 : h <= 168 ? 4 : 12) * 3600;
+const AVG_WIN = (h) => (h <= 24 ? 2 : h <= 168 ? 24 : 72) * 3600;
+
+// Averages each point with its neighbours within ±win/2, never across a gap. With `taper` the window narrows
+// toward the ends of each run so the line finishes exactly on the current reading.
+function smoothSeries(pts, h, win, taper) {
+  if (!win || pts.length < 3) return pts;
+  const out = [];
+  for (let s = 0; s < pts.length;) {
+    let e = s;
+    while (e + 1 < pts.length && pts[e + 1][0] - pts[e][0] <= gapLimit(h)) e++;
+    for (let i = s; i <= e; i++) {
+      const t = pts[i][0], half = taper ? Math.min(win / 2, t - pts[s][0], pts[e][0] - t) : win / 2;
+      let sum = 0, n = 0;
+      for (let j = i; j >= s && t - pts[j][0] <= half; j--) { sum += pts[j][1]; n++; }
+      for (let j = i + 1; j <= e && pts[j][0] - t <= half; j++) { sum += pts[j][1]; n++; }
+      out.push([t, sum / n]);
+    }
+    s = e + 1;
+  }
+  return out;
+}
+
+// Local midnights between t0 and t1, every `every` days (setDate keeps them on midnight across DST).
+function midnights(t0, t1, every) {
+  const out = [], d = new Date(t0 * 1000);
+  for (d.setHours(24, 0, 0, 0); d.getTime() / 1000 < t1; d.setDate(d.getDate() + every)) out.push(d.getTime() / 1000);
+  return out;
+}
+
+// High/Low: split the range into local days (24 h: 3-hour blocks) and find each room's low and high in each.
+// Points are [ts, avg, min, max]; the logger sends each bucket's true min/max, so these are real extremes.
+function hiLoGroups(series, t0, t1, h) {
+  const starts = [], d = new Date(t0 * 1000);
+  if (h <= 24) d.setHours(Math.floor(d.getHours() / 3) * 3, 0, 0, 0); else d.setHours(0, 0, 0, 0);
+  for (;;) {
+    starts.push(d.getTime() / 1000);
+    if (d.getTime() / 1000 >= t1) break;
+    if (h <= 24) d.setHours(d.getHours() + 3); else d.setDate(d.getDate() + 1);
+  }
+  const groups = starts.slice(0, -1).map((s, i) => ({ s, e: starts[i + 1], rooms: {} }));
+  Object.keys(series).forEach((n) => {
+    let gi = 0;
+    series[n].forEach((p) => {
+      while (gi < groups.length - 1 && p[0] >= groups[gi].e) gi++;
+      const g = groups[gi];
+      if (p[0] < g.s || p[0] >= g.e) return;
+      const r = g.rooms[n] || (g.rooms[n] = [Infinity, -Infinity]);
+      r[0] = Math.min(r[0], p[2]); r[1] = Math.max(r[1], p[3]);
+    });
+  });
+  return groups.filter((g) => Object.keys(g.rooms).length);
+}
 
 function currentSeries() {
   const out = {};
@@ -101,29 +166,51 @@ function render() {
   if (!data) return;
   document.querySelectorAll('#metric button').forEach((b) => b.classList.toggle('on', b.dataset.metric === metric));
   document.querySelectorAll('#range button').forEach((b) => b.classList.toggle('on', +b.dataset.hours === hours));
+  document.querySelectorAll('#view button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   $('#outside').classList.toggle('on', outside);
   const series = currentSeries();
   $('#rooms').innerHTML = Object.keys(series).map((r) => {
-    const vals = series[r].map((p) => p[1]);
+    const s = series[r];
     return `<div class="room"><div class="n"><span class="dot" style="background:${color(r, data.rooms.indexOf(r))}"></span>${r}</div>`
-      + `<div class="v">${fmt(vals[vals.length - 1])}</div><div class="mm">${fmt(Math.min(...vals))} – ${fmt(Math.max(...vals))}</div></div>`;
+      + `<div class="v">${fmt(s[s.length - 1][1])}</div>`
+      + `<div class="mm">${fmt(Math.min(...s.map((p) => p[2])))} – ${fmt(Math.max(...s.map((p) => p[3])))}</div></div>`;
   }).join('');
+  $('#readout').textContent = view === 'hilo' ? 'Touch a bar to read its low and high.' : 'Touch the chart to read values.';
   draw(series);
 }
 
 function draw(series) {
   const svg = $('#svg');
   const W = svg.clientWidth || 360, H = svg.clientHeight || 300;
-  const padL = 34, padR = W < 500 ? 74 : 92, padT = 8, padB = 20;
+  const hilo = view === 'hilo';
+  const padL = 34, padR = hilo ? 8 : W < 500 ? 74 : 92, padT = 8, padB = 20;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const names = Object.keys(series);
   if (!names.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No data</text>`; geom = null; return; }
-  const t1 = Date.now() / 1000, t0 = t1 - data.hours * 3600;
-  let lo = Infinity, hi = -Infinity;
-  names.forEach((n) => series[n].forEach((p) => { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }));
+  let t1 = Date.now() / 1000;
+  // Long ranges start at the first reading when there isn't that much history yet, instead of leaving it blank.
+  const asked = t1 - data.hours * 3600;
+  let t0 = asked;
+  if (data.hours > 24) t0 = Math.max(t0, Math.min(...names.map((n) => series[n][0][0])) - 3600);
+  const lines = {};
+  let groups = null, lo = Infinity, hi = -Infinity;
+  if (hilo) {
+    groups = hiLoGroups(series, t0, t1, data.hours);
+    // Whole days (3-hour blocks at 24 h): drop a first one the range cut in half, and run the axis to the end of today's.
+    if (groups.length > 1 && groups[0].s < asked) groups.shift();
+    if (groups.length) { t0 = groups[0].s; t1 = groups[groups.length - 1].e; }
+    groups.forEach((gr) => names.forEach((n) => { const r = gr.rooms[n]; if (r) { lo = Math.min(lo, r[0]); hi = Math.max(hi, r[1]); } }));
+  } else {
+    names.forEach((n) => {
+      lines[n] = view === 'avg' ? smoothSeries(series[n], data.hours, AVG_WIN(data.hours), false)
+        : smoothSeries(series[n], data.hours, LINE_WIN(data.hours), true);
+      lines[n].forEach((p) => { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); });
+    });
+  }
+  // Scale to what's actually drawn, snapped to round gridlines with no extra padding.
   const span = Math.max(2, hi - lo);
   const step = [1, 2, 5, 10, 20, 25].find((s) => span * 1.2 / s <= 6) || 50;
-  lo = Math.floor((lo - span * 0.1) / step) * step; hi = Math.ceil((hi + span * 0.1) / step) * step;
+  lo = Math.floor(lo / step) * step; hi = Math.max(Math.ceil(hi / step) * step, lo + step);
   if (metric === 'hum') { lo = Math.max(0, lo); hi = Math.min(100, hi); }
   const x = (t) => padL + (t - t0) / (t1 - t0) * (W - padL - padR);
   const y = (v) => padT + (hi - v) / (hi - lo) * (H - padT - padB);
@@ -133,56 +220,106 @@ function draw(series) {
     g += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.07)"/>`
       + `<text x="${padL - 5}" y="${y(v) + 4}" text-anchor="end">${v}${unit}</text>`;
   }
-  const ticks = W < 500 ? 4 : 6;
-  for (let i = 0; i <= ticks; i++) {
-    const t = t0 + (t1 - t0) * i / ticks;
-    g += `<text x="${x(t)}" y="${H - 4}" text-anchor="${i === 0 ? 'start' : i === ticks ? 'end' : 'middle'}">${fmtTick(t, data.hours)}</text>`;
-  }
-  names.forEach((n) => {
-    let d = '', prev = null;
-    series[n].forEach((p) => {
-      const gap = prev && p[0] - prev[0] > Math.max(900, (t1 - t0) / 100);
-      d += `${!prev || gap ? 'M' : 'L'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`;
-      prev = p;
+  if (hilo) {
+    // A faint line between days (blocks), each labelled under its bars: hour at 24 h, weekday at 7 d, date at 30 d.
+    const every = data.hours <= 168 ? 1 : Math.ceil(groups.length / 6);
+    groups.forEach((gr, i) => {
+      if (i) g += `<line x1="${x(gr.s)}" x2="${x(gr.s)}" y1="${padT}" y2="${H - padB}" stroke="rgba(255,255,255,.07)"/>`;
+      if ((groups.length - 1 - i) % every) return; // keep today labelled
+      const d = new Date(gr.s * 1000);
+      const label = data.hours <= 24 ? fmtTick(gr.s, 24) : data.hours <= 168 ? d.toLocaleDateString('en-US', { weekday: 'short' }) : (d.getMonth() + 1) + '/' + d.getDate();
+      g += `<text x="${x((gr.s + gr.e) / 2)}" y="${H - 4}" text-anchor="middle">${label}</text>`;
     });
-    const out = n === 'Outside';
-    g += `<path d="${d}" fill="none" stroke="${color(n, data.rooms.indexOf(n))}" stroke-width="${out ? 1.6 : 2.2}"`
-      + `${out ? ' stroke-dasharray="5 4"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
-  });
-  // Name each line at its right end, nudged apart when they finish close together.
-  const labels = names.map((n) => {
-    const last = series[n][series[n].length - 1];
-    return { n, c: color(n, data.rooms.indexOf(n)), ly: y(last[1]), lx: x(last[0]) };
-  }).sort((a, b) => a.ly - b.ly);
-  labels.forEach((l, i) => { l.ty = Math.max(l.ly, padT + 10, i ? labels[i - 1].ty + 15 : -Infinity); });
-  for (let i = labels.length - 1; i >= 0; i--) {
-    labels[i].ty = Math.min(labels[i].ty, i === labels.length - 1 ? H - padB - 4 : labels[i + 1].ty - 15);
+  } else if (data.hours <= 24) {
+    const ticks = W < 500 ? 4 : 6;
+    for (let i = 0; i <= ticks; i++) {
+      const t = t0 + (t1 - t0) * i / ticks;
+      g += `<text x="${x(t)}" y="${H - 4}" text-anchor="${i === 0 ? 'start' : i === ticks ? 'end' : 'middle'}">${fmtTick(t, data.hours)}</text>`;
+    }
+  } else {
+    // Faint line at midnight; 7 d names the day in the middle of it, 30 d dates the line (about 6 labels).
+    const week = data.hours <= 168;
+    midnights(t0, t1, week ? 1 : Math.ceil((t1 - t0) / 86400 / 6)).forEach((t) => {
+      g += `<line x1="${x(t)}" x2="${x(t)}" y1="${padT}" y2="${H - padB}" stroke="rgba(255,255,255,.07)"/>`;
+      const lt = week ? t + 12 * 3600 : t;
+      if (x(lt) < padL + 12 || x(lt) > W - padR - 12) return;
+      const d = new Date(lt * 1000);
+      g += `<text x="${x(lt)}" y="${H - 4}" text-anchor="middle">${week ? d.toLocaleDateString('en-US', { weekday: 'short' }) : (d.getMonth() + 1) + '/' + d.getDate()}</text>`;
+    });
   }
-  labels.forEach((l) => {
-    const tx = W - padR + 7;
-    g += `<line x1="${l.lx.toFixed(1)}" y1="${l.ly.toFixed(1)}" x2="${tx - 2}" y2="${l.ty.toFixed(1)}" stroke="${l.c}" opacity=".6"/>`
-      + `<text x="${tx}" y="${(l.ty + 4).toFixed(1)}" style="fill:${l.c}">${l.n}</text>`;
-  });
+  if (hilo) {
+    // One rounded bar per room in each day, side by side; Outside is a dimmer grey bar.
+    groups.forEach((gr) => {
+      const slot = x(gr.e) - x(gr.s), n = names.length;
+      const bw = Math.max(2, Math.min(16, slot * 0.62 /(n + (n - 1) * 0.35))), gap = bw * 0.35;
+      const tw = n * bw + (n - 1) * gap;
+      const cx = x((gr.s + gr.e) / 2);
+      names.forEach((nm, i) => {
+        const r = gr.rooms[nm];
+        if (!r) return;
+        const top = y(r[1]), h = Math.max(bw, y(r[0]) - top);
+        g += `<rect x="${(cx - tw / 2 + i * (bw + gap)).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"`
+          + ` rx="${(bw / 2).toFixed(1)}" fill="${color(nm, data.rooms.indexOf(nm))}"${nm === 'Outside' ? ' opacity=".55"' : ''}/>`;
+      });
+    });
+  } else {
+    names.forEach((n) => {
+      let d = '', prev = null;
+      lines[n].forEach((p) => {
+        const gap = prev && p[0] - prev[0] > gapLimit(data.hours);
+        d += `${!prev || gap ? 'M' : 'L'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`;
+        prev = p;
+      });
+      const out = n === 'Outside';
+      g += `<path d="${d}" fill="none" stroke="${color(n, data.rooms.indexOf(n))}" stroke-width="${out ? 1.6 : view === 'avg' ? 2.6 : 2.2}"`
+        + `${out ? ' stroke-dasharray="5 4"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+    });
+    // Name each line at its right end, nudged apart when they finish close together.
+    const labels = names.map((n) => {
+      const last = lines[n][lines[n].length - 1];
+      return { n, c: color(n, data.rooms.indexOf(n)), ly: y(last[1]), lx: x(last[0]) };
+    }).sort((a, b) => a.ly - b.ly);
+    labels.forEach((l, i) => { l.ty = Math.max(l.ly, padT + 10, i ? labels[i - 1].ty + 15 : -Infinity); });
+    for (let i = labels.length - 1; i >= 0; i--) {
+      labels[i].ty = Math.min(labels[i].ty, i === labels.length - 1 ? H - padB - 4 : labels[i + 1].ty - 15);
+    }
+    labels.forEach((l) => {
+      const tx = W - padR + 7;
+      g += `<line x1="${l.lx.toFixed(1)}" y1="${l.ly.toFixed(1)}" x2="${tx - 2}" y2="${l.ty.toFixed(1)}" stroke="${l.c}" opacity=".6"/>`
+        + `<text x="${tx}" y="${(l.ty + 4).toFixed(1)}" style="fill:${l.c}">${l.n}</text>`;
+    });
+  }
   g += `<line id="cursor" y1="${padT}" y2="${H - padB}" stroke="rgba(255,255,255,.35)" visibility="hidden"/>`;
   svg.innerHTML = g;
-  geom = { series, t0, t1, padL, padR, W, x };
+  // The readout shows what's drawn: raw readings for Lines, the average for Average, the bar for High/Low.
+  geom = { series: view === 'avg' ? lines : series, groups, names, t0, t1, padL, padR, W, x };
 }
 
-// Touch or hover the chart: show each room's value at that moment.
+// Touch or hover the chart: show each room's value at that moment (High/Low: that bar's low and high).
 function readout(ev) {
   if (!geom) return;
   const svg = $('#svg'), r = svg.getBoundingClientRect();
   const px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
   const frac = (px - geom.padL) / (geom.W - geom.padL - geom.padR);
   if (frac < 0 || frac > 1) return;
-  const t = geom.t0 + frac * (geom.t1 - geom.t0);
-  const parts = Object.keys(geom.series).map((n) => {
-    let best = null;
-    for (const p of geom.series[n]) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
-    return best && Math.abs(best[0] - t) < 3600 + data.hours * 30 ? `${n} <b>${fmt(best[1])}</b>` : null;
-  }).filter(Boolean);
-  const d = new Date(t * 1000);
-  const when = d.toLocaleString([], data.hours <= 24 ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric' });
+  let t = geom.t0 + frac * (geom.t1 - geom.t0), when, parts;
+  if (geom.groups) {
+    const gr = geom.groups.find((g) => t >= g.s && t < g.e);
+    if (!gr) return;
+    t = Math.min(Math.max((gr.s + gr.e) / 2, geom.t0), geom.t1);
+    const s = new Date(gr.s * 1000);
+    when = data.hours <= 24 ? `${fmtTick(gr.s, 24)}–${fmtTick(gr.e, 24)}`
+      : s.toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' });
+    parts = geom.names.filter((n) => gr.rooms[n]).map((n) => `${n} <b>${fmt(gr.rooms[n][0])}–${fmt(gr.rooms[n][1])}</b>`);
+  } else {
+    parts = Object.keys(geom.series).map((n) => {
+      let best = null;
+      for (const p of geom.series[n]) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+      return best && Math.abs(best[0] - t) < 3600 + data.hours * 30 ? `${n} <b>${fmt(best[1])}</b>` : null;
+    }).filter(Boolean);
+    when = new Date(t * 1000).toLocaleString([], data.hours <= 24 ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric' });
+    if (view === 'avg') when += ' avg';
+  }
   $('#readout').innerHTML = `${when} · ${parts.join(' · ')}`;
   const c = $('#cursor');
   c.setAttribute('x1', geom.x(t)); c.setAttribute('x2', geom.x(t)); c.setAttribute('visibility', 'visible');
@@ -195,16 +332,16 @@ async function load() {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     const rooms = Object.keys(j.series).sort((a, b) => (a === 'Outside') - (b === 'Outside') || a.localeCompare(b));
+    // Points become [ts, avg, min, max]; an older logger without min/max just repeats the average.
     const temps = {}, hums = {};
     rooms.forEach((rm) => {
-      temps[rm] = j.series[rm].map((p) => [p[0], p[1]]);
-      const h = j.series[rm].filter((p) => p[2] !== null).map((p) => [p[0], p[2]]);
+      temps[rm] = j.series[rm].map((p) => [p[0], p[1], orDefault(p[3], p[1]), orDefault(p[4], p[1])]);
+      const h = j.series[rm].filter((p) => p[2] !== null).map((p) => [p[0], p[2], orDefault(p[5], p[2]), orDefault(p[6], p[2])]);
       if (h.length) hums[rm] = h;
     });
     data = { rooms, temps, hums, hours };
     $('#msg').textContent = '';
     $('#updated').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    $('#readout').textContent = 'Touch the chart to read values.';
     render();
   } catch (e) {
     $('#msg').textContent = "Couldn't reach the logger (" + e.message + ').';
@@ -213,6 +350,7 @@ async function load() {
 
 $('#metric').addEventListener('click', (e) => { const b = e.target.closest('[data-metric]'); if (!b) return; metric = b.dataset.metric; save('metric', metric); render(); });
 $('#range').addEventListener('click', (e) => { const b = e.target.closest('[data-hours]'); if (!b) return; hours = +b.dataset.hours; save('hours', hours); load(); });
+$('#view').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (!b) return; view = b.dataset.view; save('view', view); render(); });
 $('#outside').addEventListener('click', () => { outside = !outside; save('outside', outside); render(); });
 window.addEventListener('resize', render);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });

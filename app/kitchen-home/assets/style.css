@@ -84,7 +84,8 @@ textarea#sensor-list { width: 100%; background: var(--bg-2); color: var(--text);
 .pill-toggle::before { content: '○ '; }
 .pill-toggle.on::before { content: '● '; }
 body.compact #dash .pill-toggle { padding: 7px 12px; }
-body.compact #dash h2 { display: none; }
+/* The legend says what the chart is; dropping the title keeps all four controls plus Done on one row. */
+#dash h2 { display: none; }
 body.compact #dash .seg button { padding: 6px 12px; }
 
 /* ---- timers (chips under the clock) ---- */

@@ -83,8 +83,12 @@ The ~0.9 °F gap matches the AcuRite sitting on the floor while the HAT is at de
   - 2026-11-05: removed 3 (backup `temps.db.bak-20261105-0801`).
   - 2026-11-06: removed 6 more (backup `temps.db.bak-20261106-*`).
 - Install/update: `scp -r pi/temp-logger pi@192.168.4.34:/home/pi/` then `ssh pi@192.168.4.34 'bash ~/temp-logger/install.sh'`.
-- Kitchen Home's dashboard (`assets/dashboard.js`) opens when you tap the room temperatures; it offers 24 h / 7 day / 30 day views.
-- Phone/browser version: `http://192.168.4.34:8766/` serves `pi/temp-logger/dashboard.html`. It has the same colours and toggles (Temperature/Humidity, 24 h/7 d/30 d, Outside), and you can touch the chart to read values at any time. Choices are remembered per browser. Add it to the phone's home screen.
+- Kitchen Home's dashboard (`assets/dashboard.js`) opens when you tap the room temperatures; it offers 24 h / 7 day / 30 day ranges and three views:
+  - **Lines:** the readings. At 7 d / 30 d they're lightly smoothed (4 h / 12 h) and still end on the current reading.
+  - **Average:** a moving average over 2 h / 1 day / 3 days, for the trend only.
+  - **High/Low:** one bar per room for each day (24 h: each 3 hours), from its lowest to its highest reading.
+  - `/history` points are `[ts, temp, hum, temp_min, temp_max, hum_min, hum_max]` per bucket; the min/max make High/Low exact.
+- Phone/browser version: `http://192.168.4.34:8766/` serves `pi/temp-logger/dashboard.html`. It has the same colours and toggles (Temperature/Humidity, 24 h/7 d/30 d, Lines/Average/High/Low, Outside), and you can touch the chart to read values (High/Low: that bar's low and high). Choices are remembered per browser. Add it to the phone's home screen.
 
 ## Quote of the day (Office Pi, port 8767)
 
