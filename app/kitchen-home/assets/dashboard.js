@@ -129,6 +129,13 @@ function drawChart(svg, series, hours, unit, view) {
   const y = (v) => padT + (hi - v) / (hi - lo) * (H - padT - padB);
 
   let g = '';
+  // Humidity: shade everything above 60% as "too humid", bounded by a dashed line at 60%.
+  if (unit === '%' && hi > HUMID) {
+    const top = y(hi), b60 = y(Math.max(lo, HUMID));
+    g += `<rect x="${padL}" y="${top}" width="${W - padL - padR}" height="${Math.max(0, b60 - top)}" fill="rgba(255,255,255,.06)"/>`
+      + (lo < HUMID ? `<line x1="${padL}" x2="${W - padR}" y1="${b60}" y2="${b60}" stroke="rgba(255,255,255,.45)" stroke-dasharray="2 4"/>` : '')
+      + `<text x="${padL + 8}" y="${top + 15}" style="fill:rgba(255,255,255,.6)">too humid (over ${HUMID}%)</text>`;
+  }
   for (let v = lo; v <= hi; v += ystep) {
     g += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.07)"/>`
       + `<text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${v}${unit}</text>`;
@@ -208,26 +215,42 @@ function drawChart(svg, series, hours, unit, view) {
   svg.innerHTML = g;
 }
 
-// What the one big chart shows: 'temp' or 'hum', drawn as 'lines', 'avg' or 'hilo'. The last fetch is kept so switching redraws instantly.
+// What the one big chart shows: 'temp', 'hum' or 'pres' (barometric pressure, Office Sense HAT), drawn as
+// 'lines', 'avg' or 'hilo'. The last fetch is kept so switching redraws instantly.
 let dashMetric = store.get('dash.metric', 'temp');
 let dashView = store.get('dash.view', 'lines');
 let dashOutside = store.get('dash.outside', false); // hidden by default: it squashes the indoor lines
 let dashData = null;
+let dashComfort = null; // the logger's /comfort: dew points, damp-air runs, pressure trend
+const HUMID = 60; // % RH above which a room counts as too humid (matches the logger)
+const TREND = { rising: '↑', falling: '↓', steady: '→' };
+const fmtDur = (s) => (s < 86400 ? (s / 3600).toFixed(1) + ' h' : (s / 86400).toFixed(1) + ' d');
 
 function renderDashboard() {
   if (!dashData) return;
-  const { rooms, temps, hums } = dashData;
-  const hum = dashMetric === 'hum';
+  const { rooms, temps, hums, pres } = dashData;
+  const hum = dashMetric === 'hum', isPres = dashMetric === 'pres';
   // Outside can be hidden so the indoor lines get the whole vertical scale.
-  const series = Object.assign({}, hum ? hums : temps);
+  const series = Object.assign({}, hum ? hums : isPres ? pres : temps);
   if (!dashOutside) delete series.Outside;
-  const unit = hum ? '%' : '°';
-  const fmt = (v) => (hum ? Math.round(v) : v.toFixed(1)) + unit;
+  const unit = hum ? '%' : isPres ? '' : '°';
+  const fmt = (v) => (hum ? Math.round(v) + '%' : isPres ? v.toFixed(1) + ' hPa' : v.toFixed(1) + '°');
+  const cr = (dashComfort && dashComfort.rooms) || {}, pr = (dashComfort && dashComfort.pressure) || {};
   $('#dash-legend').innerHTML = rooms.filter((r) => series[r]).map((r) => {
-    const s = series[r];
-    return `<div class="dl"><span class="dot" style="${swatch(r, roomColor(r, rooms.indexOf(r)))}"></span>`
-      + `<span class="n">${r}</span><span class="v">${fmt(s[s.length - 1][1])}</span>`
-      + `<span class="mm">${fmt(Math.min.apply(null, s.map((p) => p[2])))}–${fmt(Math.max.apply(null, s.map((p) => p[3])))}</span></div>`;
+    const s = series[r], c = cr[r], p = pr[r];
+    let v = fmt(s[s.length - 1][1]), extra = '';
+    if (isPres && p) {
+      // inHg up front, hPa and the 3-hour trend beside it.
+      v = p.inhg.toFixed(2) + ' inHg';
+      extra = `${p.hpa.toFixed(1)} hPa · ${p.trend ? `${TREND[p.trend]} ${p.trend}` : 'trend after 3 h of data'}`;
+    } else if (!isPres && c && c.dew_point_f !== null && c.dew_point_f !== undefined) {
+      extra = `dew ${c.dew_point_f.toFixed(0)}°`;
+      if (c.humid_since && c.humid_warning) extra += ` · ⚠ over ${HUMID}% ${fmtDur(dashComfort.ts - c.humid_since)}`;
+    }
+    const range = `${fmt(Math.min.apply(null, s.map((q) => q[2])))}–${fmt(Math.max.apply(null, s.map((q) => q[3])))}`;
+    return `<div class="dl${c && c.humid_warning && !isPres ? ' warn' : ''}"><span class="dot" style="${swatch(r, roomColor(r, rooms.indexOf(r)))}"></span>`
+      + `<span class="n">${r}</span><span class="v">${v}</span>`
+      + `<span class="mm">${isPres ? extra : range + (extra ? ' · ' + extra : '')}</span></div>`;
   }).join('');
   // Draw after layout so the SVG has its real size.
   requestAnimationFrame(() => drawChart($('#dash-svg'), series, dashData.hours, unit, dashView));
@@ -247,14 +270,17 @@ async function loadDashboard() {
     return;
   }
   const rooms = Object.keys(data.series).sort((a, b) => (a === 'Outside') - (b === 'Outside') || a.localeCompare(b));
-  const temps = {}, hums = {};
+  const temps = {}, hums = {}, pres = data.pressure || {}; // pressure points are already [ts, avg, min, max]
   rooms.forEach((r) => {
     temps[r] = data.series[r].map((p) => [p[0], p[1], orDefault(p[3], p[1]), orDefault(p[4], p[1])]);
     const h = data.series[r].filter((p) => p[2] !== null).map((p) => [p[0], p[2], orDefault(p[5], p[2]), orDefault(p[6], p[2])]);
     if (h.length) hums[r] = h;
   });
-  dashData = { rooms, temps, hums, hours: dashHours };
+  Object.keys(pres).forEach((r) => { if (rooms.indexOf(r) < 0) rooms.push(r); });
+  dashData = { rooms, temps, hums, pres, hours: dashHours };
   renderDashboard();
+  // Dew points, damp-air runs and the pressure trend; the chart doesn't wait for it.
+  try { dashComfort = await fetchJson(`${loggerUrl()}/comfort`, {}, 8000); renderDashboard(); } catch (e) { /* older logger */ }
 }
 
 function markDashButtons() {

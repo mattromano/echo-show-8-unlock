@@ -86,7 +86,12 @@ textarea#sensor-list { width: 100%; background: var(--bg-2); color: var(--text);
 body.compact #dash .pill-toggle { padding: 7px 12px; }
 /* The legend says what the chart is; dropping the title keeps all four controls plus Done on one row. */
 #dash h2 { display: none; }
-body.compact #dash .seg button { padding: 6px 12px; }
+/* Tighter buttons so all four groups plus Done fit on one row on both Shows (both are 960 CSS px wide). */
+#dash .seg button { padding: 6px 9px; }
+#dash .pill-toggle { padding: 7px 12px; }
+/* A room above 60% for 3 hours or more: orange outline and bright text (no red/green). */
+.dl.warn { outline: 1px solid #E69F00; outline-offset: 3px; border-radius: 6px; }
+.dl.warn .mm { color: var(--text); }
 
 /* ---- timers (chips under the clock) ---- */
 .timer-chips { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }

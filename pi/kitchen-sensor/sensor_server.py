@@ -4,6 +4,7 @@ Kitchen Home room sensor: serves this Pi's temperature (and humidity/pressure wh
 as JSON on the LAN so the Echo's home screen can show it.
 
   GET http://<pi>:8765/reading  ->  {"room": "...", "temp_c": 21.4, "temp_f": 70.5, ...}
+  GET http://<pi>:8765/health   ->  {"cpu_c", "uptime_s", "load": [1m, 5m, 15m], "disks": [{"path", "used_pct", "free_gb"}]}
 
 Config comes from /etc/kitchen-sensor.conf (KEY=VALUE lines) or the environment:
   ROOM      display name, e.g. "Office"
@@ -15,6 +16,7 @@ Config comes from /etc/kitchen-sensor.conf (KEY=VALUE lines) or the environment:
 Only the Python standard library is needed, plus the sensor's own library.
 """
 import json
+import math
 import os
 import statistics
 import threading
@@ -54,6 +56,42 @@ def cpu_temp():
         return int(f.read()) / 1000.0
 
 
+def rh_at(rh, t_meas_c, t_room_c):
+    """Relative humidity measured at t_meas_c (a sensor warmed by the Pi), re-expressed at the room
+    temperature t_room_c: same dew point, so same water vapour, at the cooler air (Magnus formula)."""
+    def es(t):
+        return 6.112 * math.exp(17.62 * t / (243.12 + t))
+    return max(0.0, min(100.0, rh * es(t_meas_c) / es(t_room_c)))
+
+
+def health():
+    """CPU temperature, uptime, load and disk use of this Pi: the root disk plus any disk mounted under
+    /mnt or /media (e.g. 8gigapi's /mnt/usb1 HDD)."""
+    out = {'host': os.uname().nodename}
+    try:
+        out['cpu_c'] = round(cpu_temp(), 1)
+    except OSError:
+        pass
+    with open('/proc/uptime') as f:
+        out['uptime_s'] = int(float(f.read().split()[0]))
+    out['load'] = [round(v, 2) for v in os.getloadavg()]
+    paths = ['/']
+    with open('/proc/mounts') as f:
+        for line in f:
+            dev, mnt = line.split()[:2]
+            if dev.startswith('/dev/') and mnt.startswith(('/mnt/', '/media/')):
+                paths.append(mnt)
+    out['disks'] = []
+    for p in paths:
+        st = os.statvfs(p)
+        total = st.f_blocks * st.f_frsize
+        free = st.f_bavail * st.f_frsize
+        used = total - st.f_bfree * st.f_frsize
+        out['disks'].append({'path': p, 'size_gb': round(total / 1e9, 1), 'free_gb': round(free / 1e9, 1),
+                             'used_pct': round(100.0 * used / max(1, used + free), 1)})
+    return out
+
+
 class SenseHatReader:
     def __init__(self):
         from sense_hat import SenseHat
@@ -77,8 +115,13 @@ class SenseHatReader:
             'pressure_hpa': round(self.s.get_pressure(), 1),
         }
         if self.has_humidity:
+            # The HTS221 sits on the warm HAT, so its RH is for air at its own temperature. Re-express it
+            # at the corrected room temperature (same dew point). On the Office HAT the chip doesn't answer
+            # on I2C (no 0x5f), so this path is currently unused there.
             try:
-                out['humidity'] = round(self.s.get_humidity(), 1)
+                t_h = self.s.get_temperature_from_humidity()
+                out['humidity_raw'] = round(self.s.get_humidity(), 1)
+                out['humidity'] = round(rh_at(out['humidity_raw'], t_h, out['temp_c']), 1)
             except OSError:
                 pass
         return out
@@ -175,11 +218,19 @@ def sampler():
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path.split('?')[0] not in ('/', '/reading'):
+        path = self.path.split('?')[0]
+        if path == '/health':
+            try:
+                body = json.dumps(health()).encode()
+            except Exception as e:
+                self.send_error(500, str(e))
+                return
+        elif path in ('/', '/reading'):
+            with lock:
+                body = json.dumps(latest).encode()
+        else:
             self.send_error(404)
             return
-        with lock:
-            body = json.dumps(latest).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Access-Control-Allow-Origin', '*')
