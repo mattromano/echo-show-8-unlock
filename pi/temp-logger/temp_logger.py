@@ -255,6 +255,7 @@ HUMID_RH = 60.0          # indoors above this, mould and dust mites thrive
 HUMID_WARN_S = 3 * 3600  # warn once a room has stayed above HUMID_RH this long
 HPA_TO_INHG = 0.0295300
 TREND_HPA = 1.0          # 3-hour change that counts as rising/falling; smaller is steady
+STALE_S = 45 * 60        # a room whose last reading is older than this is "stale" and never warns
 
 
 def dew_point_f(temp_f, rh):
@@ -308,7 +309,10 @@ def comfort():
         if h is None:
             continue
         r = {'ts': ts, 'temp_f': round(t, 1), 'humidity': h, 'dew_point_f': dew_point_f(t, h)}
-        if room not in weather:
+        if now - ts > STALE_S:
+            # The sensor stopped reporting: don't keep a damp-air warning alive on an old reading.
+            r.update({'stale': True, 'humid': None, 'humid_since': None, 'humid_hours': None, 'humid_warning': False})
+        elif room not in weather:
             since = humid_since(con, room, now)
             r.update({'humid': h > HUMID_RH, 'humid_since': since,
                       'humid_hours': None if since is None else round((now - since) / 3600, 1),
@@ -384,6 +388,14 @@ NET_TARGETS = [('1.1.1.1', 443), ('8.8.8.8', 53)]
 net_state = {'up': None, 'checked': None}
 
 
+def uptime_s():
+    try:
+        with open('/proc/uptime') as f:
+            return float(f.read().split()[0])
+    except OSError:
+        return 1e9  # not Linux (tests): never "booting"
+
+
 def internet_up():
     for host, port in NET_TARGETS:
         try:
@@ -406,7 +418,10 @@ def net_loop():
             up = internet_up()
             net_state.update(up=up, checked=now)
             row = con.execute('SELECT rowid FROM outages WHERE end IS NULL').fetchone()
-            if not up and not row:
+            booting = uptime_s() < 180  # Wi-Fi may still be connecting: don't log the Pi's own boot as an outage
+            if not up and not row and booting:
+                pass
+            elif not up and not row:
                 con.execute('INSERT INTO outages VALUES (?, ?, NULL)', (now, now))
                 print('internet down', flush=True)
             elif not up:

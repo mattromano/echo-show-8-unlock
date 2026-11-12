@@ -1,9 +1,9 @@
 # Room sensors (Raspberry Pis)
 
 Each Pi runs `kitchen-sensor/sensor_server.py` as the `kitchen-sensor` systemd service.
-It serves `http://<pi>:8765/reading` as JSON, and Kitchen Home polls it every minute.
-It also serves `http://<pi>:8765/health` (CPU temperature, uptime, load, and disk use for `/` plus any disk under `/mnt` or `/media`), which the logger's System section reads
+It serves `http://<pi>:8765/reading` as JSON, and Kitchen Home polls it every minute
 (the addresses are under Settings → Room sensors).
+It also serves `http://<pi>:8765/health` with the CPU temperature, uptime, load, and disk use for `/` plus any disk under `/mnt` or `/media`. The logger's System section reads it.
 
 | Pi | Address | Sensor | Room name | Notes |
 |---|---|---|---|---|
@@ -92,7 +92,7 @@ The ~0.9 °F gap matches the AcuRite sitting on the floor while the HAT is at de
              "Outside": {"ts": 1794524608, "temp_f": 70.5, "humidity": 76.0, "dew_point_f": 62.6}},
    "pressure": {"Office": {"ts": 1794524608, "hpa": 1012.6, "inhg": 29.9, "change_3h_hpa": null, "trend": null}}}
   ```
-  Outside gets a dew point only, with no damp-air fields. Office has no humidity yet: its HTS221 doesn't answer on I2C.
+  Outside gets a dew point only, with no damp-air fields. If a room's last reading is more than 45 minutes old, it gets `"stale": true` and never warns, so an offline sensor can't keep an alert going. An internet check that fails in the first 3 minutes after the Pi boots isn't logged as an outage. Office has no humidity yet: its HTS221 doesn't answer on I2C.
 - **Today:** `GET :8766/summary` gives each room's high and low with their times, plus the average difference from Outside. The `warm_rate_f_per_h` value is the rise over the first 3 hours after sunrise; sunrise comes from Open-Meteo for the Outside location. `warmed_fastest` names the room with the highest rate.
 - **System:** `GET :8766/system` gives each Pi's health and the internet outages.
   - Pi health: CPU temperature, uptime, load, and the root disk plus anything mounted under `/mnt` or `/media`. It comes from each sensor Pi's `:8765/health`. The Home Assistant Pi has no sensor service, so it only shows whether its API answers and its `sensor.memory_free`.
