@@ -75,8 +75,13 @@
 
 <script>
 'use strict';
-// Same colours as the Echo dashboard: Okabe-Ito, readable with red-green colour blindness.
-const COLORS = { Office: '#E69F00', 'Living room': '#56B4E9', Bedroom: '#CC79A7', Outside: '#BBBBBB' };
+// Same colours as the Echo dashboard, chosen for red-green colour blindness (see assets/dashboard.js).
+const COLORS = { Office: '#E69F00', 'Living room': '#56B4E9', Bedroom: '#FFFFFF', Outside: '#BBBBBB' };
+// Outside is told apart by its dashes, not its colour: dashed line, dashed outline bar, dashed swatch.
+const OUTSIDE_BAR = ' fill-opacity=".18" stroke="#BBBBBB" stroke-width="1.5" stroke-dasharray="3 2"';
+const swatch = (r, c) => (r === 'Outside'
+  ? `width:16px;height:0;border-radius:0;border-top:2px dashed ${c}`
+  : `background:${c}`);
 const color = (r, i) => COLORS[r] || ['#F0E442', '#009E73', '#D55E00'][i % 3];
 const $ = (s) => document.querySelector(s);
 const pref = (k, d) => { try { const v = localStorage.getItem('temps.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
@@ -171,7 +176,7 @@ function render() {
   const series = currentSeries();
   $('#rooms').innerHTML = Object.keys(series).map((r) => {
     const s = series[r];
-    return `<div class="room"><div class="n"><span class="dot" style="background:${color(r, data.rooms.indexOf(r))}"></span>${r}</div>`
+    return `<div class="room"><div class="n"><span class="dot" style="${swatch(r, color(r, data.rooms.indexOf(r)))}"></span>${r}</div>`
       + `<div class="v">${fmt(s[s.length - 1][1])}</div>`
       + `<div class="mm">${fmt(Math.min(...s.map((p) => p[2])))} – ${fmt(Math.max(...s.map((p) => p[3])))}</div></div>`;
   }).join('');
@@ -248,7 +253,7 @@ function draw(series) {
     });
   }
   if (hilo) {
-    // One rounded bar per room in each day, side by side; Outside is a dimmer grey bar.
+    // One rounded bar per room in each day, side by side; Outside is a faint bar with a dashed outline.
     groups.forEach((gr) => {
       const slot = x(gr.e) - x(gr.s), n = names.length;
       const bw = Math.max(2, Math.min(16, slot * 0.62 /(n + (n - 1) * 0.35))), gap = bw * 0.35;
@@ -259,7 +264,7 @@ function draw(series) {
         if (!r) return;
         const top = y(r[1]), h = Math.max(bw, y(r[0]) - top);
         g += `<rect x="${(cx - tw / 2 + i * (bw + gap)).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"`
-          + ` rx="${(bw / 2).toFixed(1)}" fill="${color(nm, data.rooms.indexOf(nm))}"${nm === 'Outside' ? ' opacity=".55"' : ''}/>`;
+          + ` rx="${(bw / 2).toFixed(1)}" fill="${color(nm, data.rooms.indexOf(nm))}"${nm === 'Outside' ? OUTSIDE_BAR : ''}/>`;
       });
     });
   } else {

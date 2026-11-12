@@ -8,10 +8,16 @@
  * ------------------------------------------------------------------ */
 
 const loggerUrl = () => store.get('logger.url', 'http://192.168.4.34:8766').replace(/\/+$/, '');
-// Okabe-Ito colours (readable with red-green colour blindness), picked to differ in lightness too.
+// Colours for red-green colour blindness: orange vs light blue (yellow-blue contrast) and white vs grey
+// (light-dark contrast). Bedroom is white because pink and yellow looked like the blue and orange.
 // Outside is a neutral grey dashed line, and every line is also labelled with its name at the right end,
 // so nothing depends on telling colours apart.
-const ROOM_COLORS = { Office: '#E69F00', 'Living room': '#56B4E9', Bedroom: '#CC79A7', Outside: '#BBBBBB' };
+const ROOM_COLORS = { Office: '#E69F00', 'Living room': '#56B4E9', Bedroom: '#FFFFFF', Outside: '#BBBBBB' };
+// Outside is told apart by its dashes, not its colour: dashed line, dashed outline bar, dashed swatch.
+const OUTSIDE_BAR = ' fill-opacity=".18" stroke="#BBBBBB" stroke-width="1.5" stroke-dasharray="3 2"';
+const swatch = (r, c) => (r === 'Outside'
+  ? `width:16px;height:0;border-radius:0;border-top:2px dashed ${c}`
+  : `background:${c}`);
 const roomColor = (r, i) => ROOM_COLORS[r] || ['#F0E442', '#009E73', '#D55E00'][i % 3];
 let dashHours = store.get('dash.hours', 24);
 
@@ -155,7 +161,7 @@ function drawChart(svg, series, hours, unit, view) {
     });
   }
   if (hilo) {
-    // One rounded bar per room in each day, side by side in legend order; Outside is a dimmer grey bar.
+    // One rounded bar per room in each day, side by side in legend order; Outside is a faint bar with a dashed outline.
     groups.forEach((gr) => {
       const slot = x(gr.e) - x(gr.s), n = names.length;
       const bw = Math.max(2, Math.min(18, slot * 0.62 / (n + (n - 1) * 0.35))), gap = bw * 0.35;
@@ -165,7 +171,7 @@ function drawChart(svg, series, hours, unit, view) {
         if (!r) return;
         const top = y(r[1]), h = Math.max(bw, y(r[0]) - top);
         g += `<rect x="${(cx - tw / 2 + i * (bw + gap)).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"`
-          + ` rx="${(bw / 2).toFixed(1)}" fill="${roomColor(nm, i)}"${nm === 'Outside' ? ' opacity=".55"' : ''}/>`;
+          + ` rx="${(bw / 2).toFixed(1)}" fill="${roomColor(nm, i)}"${nm === 'Outside' ? OUTSIDE_BAR : ''}/>`;
       });
     });
     svg.innerHTML = g;
@@ -219,7 +225,7 @@ function renderDashboard() {
   const fmt = (v) => (hum ? Math.round(v) : v.toFixed(1)) + unit;
   $('#dash-legend').innerHTML = rooms.filter((r) => series[r]).map((r) => {
     const s = series[r];
-    return `<div class="dl"><span class="dot" style="background:${roomColor(r, rooms.indexOf(r))}"></span>`
+    return `<div class="dl"><span class="dot" style="${swatch(r, roomColor(r, rooms.indexOf(r)))}"></span>`
       + `<span class="n">${r}</span><span class="v">${fmt(s[s.length - 1][1])}</span>`
       + `<span class="mm">${fmt(Math.min.apply(null, s.map((p) => p[2])))}–${fmt(Math.max.apply(null, s.map((p) => p[3])))}</span></div>`;
   }).join('');
