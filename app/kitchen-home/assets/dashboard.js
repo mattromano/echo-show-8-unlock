@@ -11,8 +11,8 @@ const loggerUrl = () => store.get('logger.url', 'http://192.168.4.34:8766').repl
 // Okabe-Ito colours (readable with red-green colour blindness), picked to differ in lightness too.
 // Outside is a neutral grey dashed line, and every line is also labelled with its name at the right end,
 // so nothing depends on telling colours apart.
-const ROOM_COLORS = { Office: '#E69F00', 'Living room': '#56B4E9', Bedroom: '#F0E442', Outside: '#BBBBBB' };
-const roomColor = (r, i) => ROOM_COLORS[r] || ['#CC79A7', '#009E73', '#D55E00'][i % 3];
+const ROOM_COLORS = { Office: '#E69F00', 'Living room': '#56B4E9', Bedroom: '#CC79A7', Outside: '#BBBBBB' };
+const roomColor = (r, i) => ROOM_COLORS[r] || ['#F0E442', '#009E73', '#D55E00'][i % 3];
 let dashHours = store.get('dash.hours', 24);
 
 function fmtTick(ts, hours) {

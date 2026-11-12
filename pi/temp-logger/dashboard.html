@@ -76,8 +76,8 @@
 <script>
 'use strict';
 // Same colours as the Echo dashboard: Okabe-Ito, readable with red-green colour blindness.
-const COLORS = { Office: '#E69F00', 'Living room': '#56B4E9', Bedroom: '#F0E442', Outside: '#BBBBBB' };
-const color = (r, i) => COLORS[r] || ['#CC79A7', '#009E73', '#D55E00'][i % 3];
+const COLORS = { Office: '#E69F00', 'Living room': '#56B4E9', Bedroom: '#CC79A7', Outside: '#BBBBBB' };
+const color = (r, i) => COLORS[r] || ['#F0E442', '#009E73', '#D55E00'][i % 3];
 const $ = (s) => document.querySelector(s);
 const pref = (k, d) => { try { const v = localStorage.getItem('temps.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem('temps.' + k, JSON.stringify(v)); } catch (e) {} };
