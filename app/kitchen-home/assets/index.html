@@ -166,6 +166,16 @@
   </div>
 </div>
 
+<!-- LAX south-runway card (plane.js): shows while a plane is taking off or landing on 25L/25R or 7L/7R -->
+<div id="lax-card" class="lax-card hidden" role="button" aria-label="Plane on the LAX south runways"></div>
+<div id="lax-sheet" class="sheet hidden">
+  <div class="sheet-head">
+    <h2>LAX south runways</h2>
+    <button class="close" data-close>Done</button>
+  </div>
+  <div class="rain-body"><iframe id="lax-frame" title="LAX runways" src="about:blank"></iframe></div>
+</div>
+
 <!-- Rain report / hourly forecast (tap the buttons in the weather card; rain.js) -->
 <div id="rain-sheet" class="sheet hidden">
   <div class="sheet-head">
@@ -300,5 +310,6 @@
 <script src="scenes.js"></script>
 <script src="quote.js"></script>
 <script src="rain.js"></script>
+<script src="plane.js"></script>
 </body>
 </html>

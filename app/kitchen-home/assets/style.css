@@ -381,3 +381,30 @@ body.compact .quote-big p { font-size: 24px; margin-bottom: 14px; }
 body.compact .wx-btn { min-height: 34px; font-size: 13px; padding: 4px 10px; }
 body.compact #rain-sheet { padding: 8px 12px 6px; gap: 6px; }
 body.compact #rain-sheet .sheet-head h2 { font-size: 18px; }
+
+/* ---- LAX south-runway card (plane.js) ---- */
+.lax-card {
+  position: fixed; left: 24px; bottom: 20px; z-index: 45; width: 392px; max-width: calc(100vw - 48px);   /* stays within the left (clock / calendar) column */
+  display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 14px; border-radius: 16px;
+  background: rgba(16, 21, 29, .96); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45);
+  border-left: 5px solid #7fb6ff; cursor: pointer;
+}
+.lax-card.takeoff { border-left-color: #f0a028; }
+.lax-card.landing { border-left-color: #3cc0cf; }
+.lax-card:active { transform: scale(.98); }
+.lax-logo { width: 96px; height: 40px; flex: none; object-fit: contain; background: #fff; border-radius: 8px; padding: 3px 6px; }
+.lax-logo-t { display: grid; place-items: center; background: var(--card-2); color: var(--text); font-weight: 600; font-size: 15px; }
+.lax-body { min-width: 0; flex: 1; }
+.lax-top { display: flex; align-items: baseline; gap: 10px; }
+.lax-top b { font-size: 22px; font-weight: 600; white-space: nowrap; }
+.lax-rw { font-size: 14px; color: #f0a028; white-space: nowrap; }
+.lax-card.landing .lax-rw { color: #3cc0cf; }
+.lax-sub { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lax-sheet { background: #0e1318; padding: 14px 18px 10px; gap: 10px; }
+#lax-sheet .sheet-head h2 { font-size: 22px; }
+#lax-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0e1318; }
+body.compact .lax-card { left: 12px; bottom: 10px; width: 400px; padding: 9px 12px 9px 10px; gap: 10px; }
+body.compact .lax-logo { width: 80px; height: 34px; }
+body.compact .lax-top b { font-size: 19px; }
+body.compact .lax-sub { font-size: 13px; }
+body.compact #lax-sheet { padding: 8px 12px 6px; gap: 6px; }
