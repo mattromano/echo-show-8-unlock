@@ -298,7 +298,7 @@ $('#saver').addEventListener('pointerdown', (e) => { e.stopPropagation(); hideSa
 
 setInterval(() => {
   updateSaver();
-  const sheetOpen = ['#drawer', '#settings', '#timer-sheet', '#dimmer'].some((s) => !$(s).classList.contains('hidden'));
+  const sheetOpen = ['#drawer', '#settings', '#timer-sheet', '#dimmer', '#rain-sheet'].some((s) => !$(s).classList.contains('hidden'));
   if (saverOn() && !document.hidden && !Timers.ringing && !sheetOpen && Date.now() - lastTouch > saverMins() * 60000) showSaver();
 }, 5000);
 

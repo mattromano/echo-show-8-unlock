@@ -363,3 +363,21 @@ body.compact .date { margin-top: 4px; }
 .quote-book { font-size: 20px; }
 .quote-author { font-size: 16px; margin-top: 4px; }
 body.compact .quote-big p { font-size: 24px; margin-bottom: 14px; }
+
+/* ---- rain report + hourly forecast (rain.js) ---- */
+.wx-actions { display: flex; gap: 8px; }
+.wx-btn {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px;
+  padding: 6px 12px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--line);
+  color: var(--text); font-size: 14px;
+}
+.wx-btn svg { width: 18px; height: 18px; fill: none; stroke: #7fb6ff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wx-btn:active { transform: scale(.97); background: var(--card); }
+#rain-sheet { background: #0f1419; padding: 14px 18px 10px; gap: 10px; }
+#rain-sheet .sheet-head h2 { font-size: 22px; }
+.rain-body { position: relative; flex: 1; min-height: 0; border-radius: 12px; overflow: hidden; background: #0f1419; }
+#rain-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0f1419; }
+.rain-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 40px; text-align: center; color: var(--muted); font-size: 18px; background: #0f1419; }
+body.compact .wx-btn { min-height: 34px; font-size: 13px; padding: 4px 10px; }
+body.compact #rain-sheet { padding: 8px 12px 6px; gap: 6px; }
+body.compact #rain-sheet .sheet-head h2 { font-size: 18px; }
