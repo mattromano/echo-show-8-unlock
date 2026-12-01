@@ -8,13 +8,19 @@
  * shows a small card in the bottom-left corner: airline logo, flight,
  * runway, where it's going or coming from, type and altitude. The card
  * also shows over the screensaver. Tap it for the full board.
- * A go-around also plays a short chime (laxChime), once per go-around.
+ * A go-around also plays a short chime (laxChime), once per go-around, except in quiet hours (10 PM-7 AM).
  * ------------------------------------------------------------------ */
 
 const LAX = {
   base: 'http://192.168.4.98:8771/',
   everyMs: 5000,
+  quiet: { from: 22, to: 7 },   // no go-around chime from 10 PM to 7 AM (the card still shows)
 };
+
+function laxQuietNow(d = new Date()) {
+  const h = d.getHours(), q = LAX.quiet;
+  return q.from > q.to ? (h >= q.from || h < q.to) : (h >= q.from && h < q.to);
+}
 
 let laxShown = '';
 const laxAlerted = new Set();   // go-arounds already chimed for (hex|start)
@@ -41,7 +47,7 @@ function laxChime() {
 function laxAlert(live) {
   for (const m of live) {
     const key = m.hex + '|' + m.start;
-    if (m.kind === 'goaround' && !laxAlerted.has(key)) { laxAlerted.add(key); laxChime(); }
+    if (m.kind === 'goaround' && !laxAlerted.has(key)) { laxAlerted.add(key); if (!laxQuietNow()) laxChime(); }
   }
   if (laxAlerted.size > 200) laxAlerted.clear();
 }
