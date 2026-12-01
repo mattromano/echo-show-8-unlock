@@ -171,3 +171,13 @@ Check items off as they're done, and log anything unexpected in the Log section 
 - After unplugging USB (or restarting the PC), run `scripts\echo-connect.ps1`. All scripts then work over Wi-Fi.
   With USB **and** Wi-Fi both connected, plain `adb` fails with "more than one device".
 - Reserve 192.168.4.113 for the Echo in the router, as with the Pis.
+
+## Router (eero) access (2026-12-01)
+- `scripts/eero.py` talks to the eero cloud API, the unofficial one the eero app uses, so it may break if eero changes it.
+  - Commands: `login`, `devices`, `reservations`, `reserve MAC IP NAME`, `unreserve MAC`, `get PATH`.
+- `login` is run by the user. It asks for the eero account email or phone number, then the code eero sends.
+  - The session token is saved in `%USERPROFILE%\.eero\session`, outside the repo, and is never printed.
+  - **Revoke:** delete that file and sign out other sessions in the eero app.
+- DHCP reservations set 2026-12-01: **Echo Show 5** `94:3a:91:e3:85:40` → 192.168.4.131, **Echo Show 8** `1c:fe:2b:1f:46:01` → 192.168.4.113.
+  - Before this, the Show 5 had moved between .24, .105, .76, .71, .131 and .66.
+- eero's device list can show a stale `ip`. Confirm with `arp -a` or `ip addr` on the device before reserving.
