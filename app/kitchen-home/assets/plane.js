@@ -8,6 +8,7 @@
  * shows a small card in the bottom-left corner: airline logo, flight,
  * runway, where it's going or coming from, type and altitude. The card
  * also shows over the screensaver. Tap it for the full board.
+ * A go-around also plays a short chime (laxChime), once per go-around.
  * ------------------------------------------------------------------ */
 
 const LAX = {
@@ -16,6 +17,34 @@ const LAX = {
 };
 
 let laxShown = '';
+const laxAlerted = new Set();   // go-arounds already chimed for (hex|start)
+
+/* Go-around chime: a soft rising two-note "ding-dong", twice. Uses the WebAudio context the timer alarm
+ * shares (features.js); the WebView plays audio without a tap first (MainActivity). */
+function laxChime() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t0 = audioCtx.currentTime + 0.05;
+    [[0, 660], [0.32, 990], [1.0, 660], [1.32, 990]].forEach(([dt, f]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + dt);
+      g.gain.exponentialRampToValueAtTime(0.6, t0 + dt + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.6);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t0 + dt); o.stop(t0 + dt + 0.65);
+    });
+  } catch (e) { /* no audio: the card still shows the go-around */ }
+}
+
+function laxAlert(live) {
+  for (const m of live) {
+    const key = m.hex + '|' + m.start;
+    if (m.kind === 'goaround' && !laxAlerted.has(key)) { laxAlerted.add(key); laxChime(); }
+  }
+  if (laxAlerted.size > 200) laxAlerted.clear();
+}
 
 function laxEsc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -82,7 +111,7 @@ window.addEventListener('resize', () => { if (!$('#lax-card').classList.contains
 function laxPoll() {
   fetch(LAX.base + 'state.json?t=' + Date.now(), { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-    .then((s) => laxRender(s.live || []))
+    .then((s) => { laxAlert(s.live || []); laxRender(s.live || []); })
     .catch(() => laxRender([]));
 }
 
