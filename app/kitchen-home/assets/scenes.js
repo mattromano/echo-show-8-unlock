@@ -3,7 +3,12 @@
  * In compact mode the app tiles are replaced by: room chips, then that room's scenes plus "Off".
  * Uses the bridge pairing from app.js (`hue`, `fetchJson`, `store`, `toast`).
  */
-const SCENES = { favorites: ['Bright', 'Read', 'Relax', 'Concentrate', 'Dimmed', 'Nightlight'], refreshMs: 5 * 60 * 1000 };
+const SCENES = {
+  favorites: ['Bright', 'Read', 'Relax', 'Concentrate', 'Dimmed', 'Nightlight'],
+  // Per-room swaps (by Hue room name): hide the first scene and show the second in its place.
+  swaps: { Office: { Relax: 'Arctic aurora' } },
+  refreshMs: 5 * 60 * 1000,
+};
 let sceneList = [];
 
 function isCompact() { return window.innerHeight <= 560; }
@@ -19,8 +24,9 @@ function applyCompact() {
   if (el.parentNode !== target) target.insertBefore(el, c ? target.firstChild : indoorHome.next);
 }
 
-function sceneRank(name) {
-  const i = SCENES.favorites.indexOf(name);
+function sceneRank(name, swap) {
+  const fav = Object.keys(swap || {}).find((k) => swap[k] === name);   // a swapped-in scene takes its slot
+  const i = SCENES.favorites.indexOf(fav || name);
   return i < 0 ? SCENES.favorites.length : i;
 }
 
@@ -53,8 +59,9 @@ function renderScenes() {
   if (!rooms.includes(room)) room = rooms[0];
   const g = hue.rooms[room];
   const on = g.state && g.state.any_on;
-  const list = sceneList.filter((s) => s.group === room)
-    .sort((a, b) => sceneRank(a.name) - sceneRank(b.name) || a.name.localeCompare(b.name));
+  const swap = SCENES.swaps[g.name] || {};
+  const list = sceneList.filter((s) => s.group === room && !swap[s.name])
+    .sort((a, b) => sceneRank(a.name, swap) - sceneRank(b.name, swap) || a.name.localeCompare(b.name));
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   el.innerHTML =
     `<div class="scene-rooms">${rooms.map((id) =>
