@@ -76,7 +76,7 @@ function laxRender(live) {
   const verb = ({ takeoff: 'Taking off', landing: 'Landing', goaround: 'Go-around' })[m.kind] || '';
   const where = m.kind === 'takeoff' ? 'heading west over the ocean' : m.kind === 'landing' ? 'arriving from over the ocean' : 'aborted landing, climbing away';
   const o = (m.route || {}).other;
-  const route = o ? `${m.kind === 'takeoff' ? 'to' : 'from'} <b>${laxEsc(o.municipality || o.name)}</b> (${laxEsc(o.iata_code || o.icao_code)})${m.miles ? ` · ${m.miles.toLocaleString()} mi` : ''}` : '';
+  const route = o ? `${m.routeUsual ? 'usually ' : ''}${m.kind === 'takeoff' ? 'to' : 'from'} <b>${laxEsc(o.municipality || o.name || o.iata_code)}</b> (${laxEsc(o.iata_code || o.icao_code)})${m.miles ? ` · ${m.miles.toLocaleString()} mi` : ''}` : '';
   const owner = (m.aircraft || {}).registered_owner;
   const typeLine = [m.typeName || m.type, m.reg || (m.aircraft || {}).registration,
                     owner && owner !== (m.airline || {}).name ? `owned by ${owner}` : ''].filter(Boolean).map(laxEsc).join(' · ');
