@@ -382,29 +382,49 @@ body.compact .wx-btn { min-height: 34px; font-size: 13px; padding: 4px 10px; }
 body.compact #rain-sheet { padding: 8px 12px 6px; gap: 6px; }
 body.compact #rain-sheet .sheet-head h2 { font-size: 18px; }
 
-/* ---- LAX south-runway card (plane.js) ---- */
+/* ---- LAX south-runway card (plane.js) ----
+ * Placed by laxPlace() over the clock / date / quote area (above the calendar card), so it never covers
+ * the room temperatures. z-index 45: above the screensaver (40), below the timer ring (50). */
 .lax-card {
-  position: fixed; left: 24px; bottom: 20px; z-index: 45; width: 392px; max-width: calc(100vw - 48px);   /* stays within the left (clock / calendar) column */
-  display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 14px; border-radius: 16px;
-  background: rgba(16, 21, 29, .96); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45);
-  border-left: 5px solid #7fb6ff; cursor: pointer;
+  position: fixed; z-index: 45; display: flex; flex-direction: column; justify-content: center; gap: 7px;
+  padding: 13px 18px 13px 20px; border-radius: 18px; overflow: hidden; cursor: pointer;
+  background: #0e131a; border: 1px solid var(--line); box-shadow: 0 12px 36px rgba(0,0,0,.5);
+  border-left: 6px solid #7fb6ff;
 }
 .lax-card.takeoff { border-left-color: #f0a028; }
 .lax-card.landing { border-left-color: #3cc0cf; }
-.lax-card:active { transform: scale(.98); }
-.lax-logo { width: 96px; height: 40px; flex: none; object-fit: contain; background: #fff; border-radius: 8px; padding: 3px 6px; }
-.lax-logo-t { display: grid; place-items: center; background: var(--card-2); color: var(--text); font-weight: 600; font-size: 15px; }
-.lax-body { min-width: 0; flex: 1; }
-.lax-top { display: flex; align-items: baseline; gap: 10px; }
-.lax-top b { font-size: 22px; font-weight: 600; white-space: nowrap; }
-.lax-rw { font-size: 14px; color: #f0a028; white-space: nowrap; }
+.lax-card.goaround { border-left-color: #ff7a59; }
+.lax-card:active { transform: scale(.99); }
+.lax-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.lax-logo { width: 140px; height: 52px; flex: none; object-fit: contain; background: #fff; border-radius: 10px; padding: 5px 10px; }
+.lax-logo-t { display: grid; place-items: center; background: var(--card-2); color: var(--text); font-weight: 600; font-size: 20px; }
+.lax-id { display: flex; flex-direction: column; min-width: 0; }
+.lax-id b { font-size: 36px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.lax-id span { font-size: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lax-rw { font-size: 19px; font-weight: 500; color: #f0a028; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lax-rw span { color: var(--muted); font-weight: 400; font-size: 15px; margin-left: 6px; }
 .lax-card.landing .lax-rw { color: #3cc0cf; }
-.lax-sub { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lax-card.goaround .lax-rw { color: #ff7a59; }
+.lax-route { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lax-route b { font-weight: 600; }
+.lax-type { font-size: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lax-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.lax-stat { background: rgba(255,255,255,.05); border-radius: 10px; padding: 6px 9px; min-width: 0; }
+.lax-stat span { display: block; font-size: 12px; color: var(--muted); }
+.lax-stat b { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lax-stat small { font-size: 12px; color: var(--muted); font-weight: 400; }
+.lax-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 26px; overflow: hidden; }
+.lax-chips span { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: rgba(240,160,40,.16); }
+body.compact .lax-card { padding: 10px 14px 10px 16px; gap: 6px; border-radius: 14px; }
+body.compact .lax-logo { width: 112px; height: 42px; }
+body.compact .lax-id b { font-size: 28px; }
+body.compact .lax-id span, body.compact .lax-type { font-size: 13px; }
+body.compact .lax-rw, body.compact .lax-route { font-size: 15px; }
+body.compact .lax-rw span { font-size: 13px; }
+body.compact .lax-stat { padding: 4px 7px; }
+body.compact .lax-stat b { font-size: 16px; }
+body.compact .lax-chips { display: none; }
 #lax-sheet { background: #0e1318; padding: 14px 18px 10px; gap: 10px; }
 #lax-sheet .sheet-head h2 { font-size: 22px; }
 #lax-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0e1318; }
-body.compact .lax-card { left: 12px; bottom: 10px; width: 400px; padding: 9px 12px 9px 10px; gap: 10px; }
-body.compact .lax-logo { width: 80px; height: 34px; }
-body.compact .lax-top b { font-size: 19px; }
-body.compact .lax-sub { font-size: 13px; }
 body.compact #lax-sheet { padding: 8px 12px 6px; gap: 6px; }
