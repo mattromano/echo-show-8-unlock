@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AdbWatchdog.ensureRunning(getApplicationContext());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
@@ -340,13 +341,13 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { }
         }
 
-        /** 0..255 window brightness override; -1 restores the system setting. */
+        /** Kept for old pages: always restores the system brightness. Kitchen Home never dims. */
         @JavascriptInterface
         public void setBrightness(final int level) {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     WindowManager.LayoutParams lp = getWindow().getAttributes();
-                    lp.screenBrightness = level < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.max(1, level) / 255f;
+                    lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
                     getWindow().setAttributes(lp);
                 }
             });

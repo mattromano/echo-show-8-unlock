@@ -13,7 +13,7 @@ as the HOME activity and shows a local HTML dashboard in a full-screen WebView.
 - **Weather** for ZIP 90245 (El Segundo) from [Open-Meteo](https://open-meteo.com/). It needs no API key, refreshes every 15 minutes, and falls back to the last cached forecast when offline.
 - **Six app tiles**, configurable in Settings. Defaults: Netflix, Hulu, Peacock, YouTube (SmartTube), Spotify, Settings.
 - **Philips Hue rooms**, via the bridge's local v1 API. Tap a room to toggle it; long-press for brightness.
-- **All-apps drawer** and **Settings**: Hue pairing, tile picker, and a night dim from 10 pm to 6 am.
+- **All-apps drawer** and **Settings**: Hue pairing and tile picker. The screen is never dimmed; it always uses the system brightness.
 - **Rotating photo background** (0.5): a slow cross-fade with a gentle zoom, changing every 60 s. Sources:
   - Bing's recent daily images (no key; toggle in Settings)
   - your own photos copied to **`/sdcard/Pictures/KitchenHome`** (Explorer: Echo Show 8 → Internal Storage → Pictures → KitchenHome)
@@ -22,6 +22,7 @@ as the HOME activity and shows a local HTML dashboard in a full-screen WebView.
   The alarm is a full-screen flash with WebAudio beeps, Stop or +1 min.
 - **Now playing** (0.5): album art, title and artist, with prev/play-pause/next for whatever app has an active media session (Spotify, SmartTube).
   This needs the notification listener (`MediaListener`) enabled; see setup below.
+- **Quote of the day**: one Kindle highlight a day (Readwise, via `pi/daily-quote` on the Office Pi at `:8767`) under the date. Tap it for the full quote, the book and the author. The last quote stays up if the Pi can't be reached.
 - **Idle screensaver** (0.5, **off by default** since the user prefers the dashboard always up; turn it on in Settings → Display): after 5 min (configurable) without a touch, a full-screen slideshow with a big clock, date and weather. Tap to wake. Not shown while a timer is ringing or a panel is open.
 
 ## Calendar card
@@ -60,6 +61,14 @@ assets/index.html, style.css, app.js, features.js, calendar.js
 test/sample-*.ics            sample Outlook/Google feeds for desktop testing (not used on the device)
 res/mipmap-xxhdpi/           generated launcher icon
 ```
+
+## Compact layout (Echo Show 5)
+
+When the screen is 560 px tall or less (the Show 5 is 960×480), `scenes.js` adds `body.compact`:
+the app tiles, the app-drawer button and the now-playing card are hidden, the room-temperature chips move to the bottom row,
+and a **Hue scenes** card takes the tiles' place. Room chips across the top pick the room (remembered in `scenes.room`),
+then **Off** plus that room's scenes, favourites first (Bright, Read, Relax, Concentrate, Dimmed, Nightlight).
+The Show 8 layout is unchanged.
 
 ## Build and install
 

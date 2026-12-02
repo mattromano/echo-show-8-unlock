@@ -56,15 +56,15 @@ Saved in `echo-show-8-unlock\downloads\downloads\` (gitignored). v1.1.6 was not 
 
 - [x] Fire OS 6.5.7.1 confirmed (older than the 6575.1 patch). Wi-Fi off.
 - [x] Package reviewed (above).
-- [ ] Extract `amonet-checkers-v2.0.2.zip` to `downloads\downloads\amonet-checkers-v2.0.2\` (I do this).
-- [ ] **You:** unplug the Show 5, hold all three buttons, plug in power, keep holding until `=> FASTBOOT mode...`.
-- [ ] I check `fastboot getvar product` / `lk_build_desc` (read-only) so we know it's CHECKERS and a pre-2026 LK.
-- [ ] **You:** run `fastbrick.bat` in the Terminal panel, type `YES`, and don't touch anything until it reboots into TWRP.
-- [ ] In TWRP: back up `boot`, `recovery` and `system` and copy them to `backups\<date>-checkers-stock\` on the PC.
-- [ ] Compare `boot-root.img` with our stock boot, then flash it from hacked fastboot (`oem flags 61`, `flash boot`, `reboot`).
-- [ ] Root shell over adb, `disable_bouncer`, install Kitchen Home, rename paladin, reboot.
-- [ ] Wi-Fi back on only after TWRP is installed (TWRP blocks the patch from removing the unlock).
-- [ ] Compact Kitchen Home layout for 960×480 with Hue scenes.
+- [x] Extract `amonet-checkers-v2.0.2.zip` to `downloads\downloads\amonet-checkers-v2.0.2\` (I do this).
+- [x] **You:** unplug the Show 5, hold all three buttons, plug in power, keep holding until `=> FASTBOOT mode...`.
+- [x] I check `fastboot getvar product` / `lk_build_desc` (read-only) so we know it's CHECKERS and a pre-2026 LK.
+- [x] **You:** run `fastbrick.bat` in the Terminal panel, type `YES`, and don't touch anything until it reboots into TWRP.
+- [x] Raw images of boot, system, persist, kb, dkb, metadata, expdb, MISC, logo (and recovery, which is already TWRP) in `echo-show-8-unlock\backups\2026-11-04-checkers-stock\`. Every SHA256 matches the device (`SHA256SUMS.txt`, `device-sha256.txt`).
+- [x] Compare `boot-root.img` with our stock boot, then flash it from hacked fastboot (`oem flags 61`, `flash boot`, `reboot`).
+- [x] Root shell over adb, `disable_bouncer`, install Kitchen Home, rename paladin, reboot.
+- [x] Wi-Fi back on only after TWRP is installed (TWRP blocks the patch from removing the unlock).
+- [x] Compact Kitchen Home layout for 960×480 with Hue scenes.
 
 ## Known problems on the last page
 
@@ -102,3 +102,15 @@ Saved in `echo-show-8-unlock\downloads\downloads\` (gitignored). v1.1.6 was not 
 - Screen is 960×480 (the Show 8 is 1280×800), 1 GB RAM.
 - Compact layout: big clock, weather, the next few calendar events, Hue **scene** buttons. No app tiles.
 - Same calendar feeds (Bear Fam Google link, the phone relay on the Pi), re-entered in Settings on the device, never committed.
+
+## Log
+
+| Date | Step | Notes |
+|---|---|---|
+| 2026-11-04 | getvar | product=CHECKERS, unlock_status=false, lk_build_desc=44072a3-20240709_170103, pl_build_desc=79a3b50-20231019_082513, secure=yes. Fire OS 6.5.7.1 (NS6571). |
+| 2026-11-04 | unlock | `fastbrick.bat` (v2.0.2, run by hand) worked first try. TWRP 3.7.0_9-0, adb shows `omni_checkers`. Hacked fastboot then reports unlock_status=true. |
+| 2026-11-04 | root | `boot-root.img` is built from **6.5.7.0** (NS6570): same root edits as crown (default.prop, init.fosflags.sh, root adbd), older kernel/sepolicy, and its service_contexts lacks the `neo-service-coordinator` entries. Flashed anyway; Fire OS booted fine with a root shell (`u:r:su:s0`). Fallback: flash `backups\2026-11-04-checkers-stock\boot.img` from hacked fastboot. |
+| 2026-11-04 | launcher | Kitchen Home installed and set as home; `com.amazon.paladin.apk` renamed to `.bak`. Settings (calendar feeds, Hue pairing, HA token, weather) copied from the Show 8's WebView storage over DevTools, never written to disk. |
+| 2026-11-05 | adb | adbd watchdog installed (`/system/bin/kh-adbd-watchdog.sh`, started by Kitchen Home) and `persist.adb.tcp.port=5555` set so Wi-Fi adb survives reboots. See `stability-fixes.md`. |
+| 2026-11-04 | debloat | Video apps removed for user 0 (reversible with `cmd package install-existing`): com.amazon.avod, com.netflix.mediaclient.echo, com.amazon.alexa.youtube.app, com.amazon.alexa.webmediaplayer.fireos, com.amazon.cloud9 (Silk). |
+| 2026-11-30 | OTA | Fixed a TWRP boot loop. Amazon had downloaded Fire OS 6.5.7.5 (`/data/ota_package/update-kindle-checkers-NS65751_user_8851_0013524702084.bin`, 1.36 GB) and kept rebooting into recovery to install it. TWRP refuses the update, so the Show landed in TWRP over and over. Fix: deleted the package, then ran `pm disable-user --user 0` on `com.amazon.device.software.ota`, `com.amazon.device.software.ota.override` and `com.amazon.device.smarthome.ota`, the same as the Show 8 (runbook). Checked after a reboot: Kitchen Home in front, all three still disabled, no new package. **Undo:** `adb shell pm enable <pkg>`. The Show 5's DHCP address changed from .24 to **192.168.4.131**. |

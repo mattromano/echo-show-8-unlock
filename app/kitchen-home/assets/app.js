@@ -82,7 +82,6 @@ function tickClock() {
   h = h % 12 || 12;
   $('#clock').innerHTML = `${h}:${m}<span class="ampm">${ampm}</span>`;
   $('#date').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-  applyNightDim(now);
 }
 
 /* --------------------------- weather --------------------------- */
@@ -387,23 +386,17 @@ $('#dimmer-range').addEventListener('change', (e) => setRoom(dimmerRoom, { on: t
 $('#dimmer-off').addEventListener('click', () => { setRoom(dimmerRoom, { on: false }); closeSheets(); });
 
 /* --------------------------- display --------------------------- */
-let dimmed = null;
-function applyNightDim(now) {
-  const enabled = store.get('nightDim', true);
-  const h = now.getHours();
-  const want = enabled && (h >= 22 || h < 6);
-  if (want !== dimmed) {
-    dimmed = want;
-    N.setBrightness(want ? 12 : -1);
-    document.body.style.filter = want ? 'brightness(0.55)' : '';
-  }
-}
+// Kitchen Home never dims the screen: always follow the system brightness. The old night dim
+// (10 pm to 6 am) was removed; this also clears its leftover setting on devices that had it.
+N.setBrightness(-1);
+document.body.style.filter = '';
+store.del('nightDim');
 
 /* ---------------------------- sheets --------------------------- */
 function openSheet(sel) {
   closeSheets();
   if (sel === '#drawer') renderDrawer();
-  if (sel === '#settings') { updateHueSettingText(); renderTilePicker(); $('#night-dim').checked = store.get('nightDim', true); }
+  if (sel === '#settings') { updateHueSettingText(); renderTilePicker(); }
   $(sel).classList.remove('hidden');
 }
 function closeSheets() { ['#drawer', '#settings', '#dimmer', '#timer-sheet', '#lights-sheet'].forEach((s) => $(s).classList.add('hidden')); }
@@ -412,7 +405,6 @@ $('#btn-all').addEventListener('click', () => openSheet('#drawer'));
 $('#btn-settings').addEventListener('click', () => openSheet('#settings'));
 $('#hue-pair').addEventListener('click', pairHue);
 $('#hue-forget').addEventListener('click', forgetHue);
-$('#night-dim').addEventListener('change', (e) => { store.set('nightDim', e.target.checked); dimmed = null; tickClock(); });
 $('#open-wifi').addEventListener('click', () => N.openWifiSettings());
 $('#open-android').addEventListener('click', () => N.openSettings());
 

@@ -3,6 +3,7 @@
 Each Pi runs `kitchen-sensor/sensor_server.py` as the `kitchen-sensor` systemd service.
 It serves `http://<pi>:8765/reading` as JSON, and Kitchen Home polls it every minute
 (the addresses are under Settings → Room sensors).
+It also serves `http://<pi>:8765/health` with the CPU temperature, uptime, load, and disk use for `/` plus any disk under `/mnt` or `/media`. The logger's System section reads it.
 
 | Pi | Address | Sensor | Room name | Notes |
 |---|---|---|---|---|
@@ -73,5 +74,56 @@ The ~0.9 °F gap matches the AcuRite sitting on the floor while the HAT is at de
 - `GET :8766/history?hours=24`: per-room series, averaged into buckets so ranges up to 30+ days stay small. `GET :8766/latest`: the last reading per room.
 - The Home Assistant token lives in `/etc/kitchen-logger/ha_token` (mode 600). Set it with `scripts\set-logger-token.ps1`. It is never committed.
 - Per-room calibration: `offset_f` in sources.json (Living room +1.4 �F for now).
+- **Spike filter:** the Living room DHT22 sometimes gives a bad reading. It can be half the real value, or a few °F or % off, such as 64 °F in a 75.5 °F room or 53% when it's really 60%.
+  - Home Assistant keeps showing the bad value until its next good read, so one glitch often lasts **two** 5-minute samples. That's why the first filter, which only caught single-sample spikes, let some through.
+  - The logger holds back any reading that jumps more than **3 °F or 5%** from the last stored reading.
+  - As soon as a reading matches the last stored one again, the held readings are dropped.
+  - If 3 held readings in a row agree with each other, the jump is real and they're all stored, about 15 minutes late.
+  - Outside (Open-Meteo) isn't filtered, because its hourly steps are real.
+- **Cleaning stored spikes:** `python3 ~/temp-logger/temp_logger.py --clean [--dry-run]` (with `KL_DB=/var/lib/kitchen-logger/temps.db`) removes spikes that were already stored, including two-sample ones.
+  - 2026-11-05: removed 3 (backup `temps.db.bak-20261105-0801`).
+  - 2026-11-06: removed 6 more (backup `temps.db.bak-20261106-*`).
+- **Pressure** (added 2026-11-12): the Office Sense HAT's `pressure_hpa` is logged every 5 minutes into its own `pressure` table. `/history` returns it under `pressure` (hPa, `[ts, avg, min, max]`). The dashboards chart it in hPa and show inHg. The 3-hour trend counts as rising or falling at a change of at least 1 hPa, otherwise steady.
+- **Dew point:** `GET :8766/comfort` gives the dashboards each room's latest dew point, plus the pressure with its 3-hour trend:
+  ```json
+  {"ts": 1794525182, "rooms": {"Bedroom": {"ts": 1794525177, "temp_f": 73.8, "humidity": 71.5, "dew_point_f": 64.0}, ...},
+   "pressure": {"Office": {"ts": 1794525177, "hpa": 1012.6, "inhg": 29.9, "change_3h_hpa": null, "trend": null}}}
+  ```
+  The Humidity chart shades everything above 60% as "too humid". There is no damp-air alert: it was built on 2026-11-12, then dropped at the user's request. Office has no humidity yet: its HTS221 doesn't answer on I2C.
+  An internet check that fails in the first 3 minutes after the Pi boots isn't logged as an outage.
+- **Today:** `GET :8766/summary` gives each room's high and low with their times, plus the average difference from Outside. The `warm_rate_f_per_h` value is the rise over the first 3 hours after sunrise; sunrise comes from Open-Meteo for the Outside location. `warmed_fastest` names the room with the highest rate.
+- **System:** `GET :8766/system` gives each Pi's health and the internet outages.
+  - Pi health: CPU temperature, uptime, load, and the root disk plus anything mounted under `/mnt` or `/media`. It comes from each sensor Pi's `:8765/health`. The Home Assistant Pi has no sensor service, so it only shows whether its API answers and its `sensor.memory_free`.
+  - Warnings: a disk over 85% full, or a CPU over 75 °C.
+  - Internet: checked every minute with a TCP connect to 1.1.1.1:443 and 8.8.8.8:53, and counted as down only if both fail. Outages go in the `outages` table. An outage still open when the logger restarts is closed at its last failed check.
+- The phone page shows all of these: a Pressure toggle, a "too humid" band above 60%, dew points, a Today table and a System section. The Echo dashboard has Pressure, the humid band, and dew points in the legend. The Today and System sections are on the phone page only.
 - Install/update: `scp -r pi/temp-logger pi@192.168.4.34:/home/pi/` then `ssh pi@192.168.4.34 'bash ~/temp-logger/install.sh'`.
-- Kitchen Home's dashboard (`assets/dashboard.js`) opens when you tap the room temperatures; it offers 24 h / 7 day / 30 day views.
+- Kitchen Home's dashboard (`assets/dashboard.js`) opens when you tap the room temperatures; it offers 24 h / 7 day / 30 day ranges and three views:
+  - **Lines:** the readings. At 7 d / 30 d they're lightly smoothed (4 h / 12 h) and still end on the current reading.
+  - **Average:** a moving average over 2 h / 1 day / 3 days, for the trend only.
+  - **High/Low:** one bar per room for each day (24 h: each 3 hours), from its lowest to its highest reading.
+  - `/history` points are `[ts, temp, hum, temp_min, temp_max, hum_min, hum_max]` per bucket; the min/max make High/Low exact.
+- Phone/browser version: `http://192.168.4.34:8766/` serves `pi/temp-logger/dashboard.html`. It has the same colours and toggles (Temperature/Humidity, 24 h/7 d/30 d, Lines/Average/High/Low, Outside), and you can touch the chart to read values (High/Low: that bar's low and high). Choices are remembered per browser. Add it to the phone's home screen.
+
+## Quote of the day (Office Pi, port 8767)
+
+`pi/daily-quote/daily_quote.py` runs as `daily-quote` on the Office Pi. Once a day it pulls your Kindle highlights from Readwise, the same account `~/pitools/Kindle_Highlight_Emailer.py` emails from.
+
+- **One quote per day.** `GET :8767/quote` returns that day's highlight: `text`, `title`, `author`. Every Echo gets the same quote that day.
+- **No repeats.** Highlights are shown in a fixed shuffled order, so none repeats until all have been shown.
+- **What's left out:** highlights longer than 320 characters (`max_chars`), and book 10962843, as the email script did. Both can be changed in `/etc/daily-quote/config.json`. On 2026-11-05 that left 300 of 677 highlights.
+  On 2026-11-06 *Race Marxism* (20614890) and *Why Social Justice Is Not Biblical Justice* (10962671) were also excluded, which leaves 287.
+  The config file lists the excluded titles under `_excluded`. That list is only a note to yourself; the service ignores it.
+- **Offline:** if Readwise can't be reached, it keeps serving from yesterday's list (`/var/lib/daily-quote/highlights.json`). `?refresh=1` forces a new download.
+- **Token:** in `/etc/daily-quote/readwise_token` (mode 600), never committed. To change it, run `scripts\set-readwise-token.ps1` from the PC; `-UpdateEmailer` also swaps it in the email script.
+- **Install/update:** `scp -r pi/daily-quote pi@192.168.4.34:/home/pi/`, then `ssh pi@192.168.4.34 'bash ~/daily-quote/install.sh'`.
+- **On the Echos:** `assets/quote.js` shows it under the date, clipped. On the Show 5 it's two lines with no book line. Tap it for the full quote, the book and the author.
+- **Security note (2026-11-05):** `github.com/mattromano/pitools` is **public**, and `Kindle_Highlight_Emailer.py` there has the Readwise token written into it. Make a new token at https://readwise.io/access_token, then run `scripts\set-readwise-token.ps1 -UpdateEmailer`. Better still, have the email script read the token file instead of keeping it in the code.
+
+## Remote access (Tailscale on the Office Pi)
+
+Tailscale (1.104.5, from its signed apt repo `pkgs.tailscale.com/stable/raspbian bullseye`, set up 2026-11-05) puts the Office Pi on a private network with your phone. Nothing is exposed to the internet and no router changes are needed.
+
+- The Pi's Tailscale name is `office-pi`. The dashboard from anywhere is `http://office-pi:8766/`, or the Pi's `100.x.y.z` address from `tailscale ip -4`.
+- **Phone:** install the Tailscale app, sign in with the same account, and keep it connected. If you want, turn on "VPN On Demand" (iOS) or "Always-on VPN" (Android).
+- **Logged out (for example after the key expired):** run `sudo tailscale up --hostname=office-pi` on the Pi and open the link it prints. To stop it expiring every 180 days, disable key expiry for `office-pi` in the Tailscale admin console.

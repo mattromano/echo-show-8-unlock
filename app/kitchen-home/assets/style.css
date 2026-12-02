@@ -66,18 +66,29 @@ textarea#sensor-list { width: 100%; background: var(--bg-2); color: var(--text);
 .seg { display: flex; background: var(--bg-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
 .seg button { padding: 7px 14px; border-radius: 999px; font-size: 14px; color: var(--muted); }
 .seg button.on { background: var(--card-2); color: var(--text); }
-.dash-stats { display: flex; gap: 10px; }
-.ds { flex: 1; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
-.ds .n { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.ds .dot { width: 9px; height: 9px; border-radius: 50%; }
-.ds .v { font-size: 24px; font-weight: 300; margin: 2px 0; font-variant-numeric: tabular-nums; }
-.ds .mm { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* One chart fills the sheet; the Temperature / Humidity buttons swap what it shows.
+   The legend line above it carries each room's current value and its low–high for the range. */
 .dash-chart { padding: 10px 12px 6px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.dash-chart.small { flex: 0 0 120px; }
-.dash-title { font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.dash-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 6px; font-size: 14px; }
+.dl { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.dl .dot { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+.dl .n { color: var(--muted); }
+.dl .v { font-size: 20px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.dl .mm { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dash-chart svg { flex: 1; width: 100%; min-height: 0; }
-.dash-chart text { fill: var(--muted); font-size: 11px; font-family: inherit; }
-#dash { gap: 10px; }
+.dash-chart text { fill: var(--muted); font-size: 13px; font-family: inherit; }
+#dash { gap: 10px; background: #080b0f; }
+.pill-toggle { padding: 9px 16px; border-radius: 999px; font-size: 14px; color: var(--muted);
+               background: var(--bg-2); border: 1px solid var(--line); }
+.pill-toggle.on { background: var(--card-2); color: var(--text); border-color: #BBBBBB; }
+.pill-toggle::before { content: '○ '; }
+.pill-toggle.on::before { content: '● '; }
+body.compact #dash .pill-toggle { padding: 7px 12px; }
+/* The legend says what the chart is; dropping the title keeps all four controls plus Done on one row. */
+#dash h2 { display: none; }
+/* Tighter buttons so all four groups plus Done fit on one row on both Shows (both are 960 CSS px wide). */
+#dash .seg button { padding: 6px 9px; }
+#dash .pill-toggle { padding: 7px 12px; }
 
 /* ---- timers (chips under the clock) ---- */
 .timer-chips { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
@@ -299,3 +310,121 @@ input[type=range] { width: 100%; height: 40px; accent-color: var(--accent); }
 /* Pop-ups sit over a busy home screen: make them solid so text behind doesn't bleed through. */
 .modal { background: rgba(0, 0, 0, .72); }
 .modal .modal-card { background: rgba(16, 21, 29, .97); }
+
+/* ---- Compact layout (Echo Show 5, 960x480): Hue scenes replace the app tiles (scenes.js) ---- */
+#scenes { display: none; }
+body.compact #home > .apps { display: none; }
+body.compact #scenes {
+  grid-area: apps; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 14px; min-height: 0; overflow: hidden;
+}
+.scene-rooms { display: flex; gap: 8px; overflow-x: auto; flex: none; scrollbar-width: none; }
+.scene-rooms::-webkit-scrollbar, .scene-list::-webkit-scrollbar { display: none; }
+.scene-room {
+  flex: none; padding: 6px 14px; border-radius: 999px; font-size: 14px;
+  background: transparent; color: var(--muted); border: 1px solid var(--line);
+}
+.scene-room.sel { color: #111; background: var(--accent); border-color: var(--accent); }
+.scene-list {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px;
+  gap: 8px; overflow-y: auto; min-height: 0; align-content: start;
+}
+.scene {
+  border-radius: 12px; background: var(--card-2); color: var(--text); border: 1px solid var(--line);
+  font-size: 14px; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.scene:active { transform: scale(.96); }
+.scene.sel { border-color: var(--accent); color: var(--accent-2); }
+.scene.off { color: var(--muted); }
+.scenes-empty { margin: auto; text-align: center; color: var(--muted); font-size: 15px; }
+/* Show 5 has no video apps: no app drawer button or now-playing card. */
+body.compact #btn-all, body.compact #np { display: none !important; }
+/* Room temperatures move from the weather card to the free bottom row (scenes.js moves the node). */
+body.compact #home > .bottom { display: flex; align-items: center; padding-right: 180px; }
+body.compact #home > .bottom .indoor { flex: 1; border-top: 0; padding-top: 0; max-width: 520px; }
+body.compact #home > .bottom .it { padding: 8px 12px; font-size: 14px; background: var(--card); border: 1px solid var(--line); }
+body.compact #home > .bottom .it b { font-size: 18px; }
+body.compact .scene-list { grid-auto-rows: 40px; }
+
+/* ---- quote of the day (quote.js) ---- */
+.quote { margin-top: 16px; max-width: 560px; cursor: pointer; text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+.quote .q-text { font-size: 17px; line-height: 1.4; font-style: italic; font-weight: 300; color: rgba(238,242,246,.92);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.quote .q-src { margin-top: 5px; font-size: 13px; color: rgba(238,242,246,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Show 5: two short lines and no book line (it's in the tap view), so the scenes keep their space. */
+body.compact .quote { margin-top: 6px; max-width: 400px; }
+body.compact .quote .q-text { font-size: 13px; line-height: 1.3; -webkit-line-clamp: 2; }
+body.compact .quote .q-src { display: none; }
+body.compact .clock { font-size: 96px; }
+body.compact .date { margin-top: 4px; }
+#quote-sheet { background: #080b0f; }
+.quote-big { flex: 1; display: flex; flex-direction: column; justify-content: center; max-width: 900px; margin: 0 auto; padding: 0 20px 30px; }
+.quote-big p { margin: 0 0 22px; font-size: 32px; line-height: 1.4; font-weight: 300; font-style: italic; }
+.quote-book { font-size: 20px; }
+.quote-author { font-size: 16px; margin-top: 4px; }
+body.compact .quote-big p { font-size: 24px; margin-bottom: 14px; }
+
+/* ---- rain report + hourly forecast (rain.js) ---- */
+.wx-actions { display: flex; gap: 8px; }
+.wx-btn {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px;
+  padding: 6px 12px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--line);
+  color: var(--text); font-size: 14px;
+}
+.wx-btn svg { width: 18px; height: 18px; fill: none; stroke: #7fb6ff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wx-btn:active { transform: scale(.97); background: var(--card); }
+#rain-sheet { background: #0f1419; padding: 14px 18px 10px; gap: 10px; }
+#rain-sheet .sheet-head h2 { font-size: 22px; }
+.rain-body { position: relative; flex: 1; min-height: 0; border-radius: 12px; overflow: hidden; background: #0f1419; }
+#rain-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0f1419; }
+.rain-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 40px; text-align: center; color: var(--muted); font-size: 18px; background: #0f1419; }
+body.compact .wx-btn { min-height: 34px; font-size: 13px; padding: 4px 10px; }
+body.compact #rain-sheet { padding: 8px 12px 6px; gap: 6px; }
+body.compact #rain-sheet .sheet-head h2 { font-size: 18px; }
+
+/* ---- LAX south-runway card (plane.js) ----
+ * Placed by laxPlace() over the clock / date / quote area (above the calendar card), so it never covers
+ * the room temperatures. z-index 45: above the screensaver (40), below the timer ring (50). */
+.lax-card {
+  position: fixed; z-index: 45; display: flex; flex-direction: column; justify-content: center; gap: 7px;
+  padding: 13px 18px 13px 20px; border-radius: 18px; overflow: hidden; cursor: pointer;
+  background: #0e131a; border: 1px solid var(--line); box-shadow: 0 12px 36px rgba(0,0,0,.5);
+  border-left: 6px solid #7fb6ff;
+}
+.lax-card.takeoff { border-left-color: #f0a028; }
+.lax-card.landing { border-left-color: #3cc0cf; }
+.lax-card.goaround { border-left-color: #ff7a59; }
+.lax-card:active { transform: scale(.99); }
+.lax-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.lax-logo { width: 140px; height: 52px; flex: none; object-fit: contain; background: #fff; border-radius: 10px; padding: 5px 10px; }
+.lax-logo-t { display: grid; place-items: center; background: var(--card-2); color: var(--text); font-weight: 600; font-size: 20px; }
+.lax-id { display: flex; flex-direction: column; min-width: 0; }
+.lax-id b { font-size: 36px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.lax-id span { font-size: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lax-rw { font-size: 19px; font-weight: 500; color: #f0a028; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lax-rw span { color: var(--muted); font-weight: 400; font-size: 15px; margin-left: 6px; }
+.lax-card.landing .lax-rw { color: #3cc0cf; }
+.lax-card.goaround .lax-rw { color: #ff7a59; }
+.lax-route { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lax-route b { font-weight: 600; }
+.lax-type { font-size: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lax-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.lax-stat { background: rgba(255,255,255,.05); border-radius: 10px; padding: 6px 9px; min-width: 0; }
+.lax-stat span { display: block; font-size: 12px; color: var(--muted); }
+.lax-stat b { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lax-stat small { font-size: 12px; color: var(--muted); font-weight: 400; }
+.lax-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 26px; overflow: hidden; }
+.lax-chips span { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: rgba(240,160,40,.16); }
+body.compact .lax-card { padding: 10px 14px 10px 16px; gap: 6px; border-radius: 14px; }
+body.compact .lax-logo { width: 112px; height: 42px; }
+body.compact .lax-id b { font-size: 28px; }
+body.compact .lax-id span, body.compact .lax-type { font-size: 13px; }
+body.compact .lax-rw, body.compact .lax-route { font-size: 15px; }
+body.compact .lax-rw span { font-size: 13px; }
+body.compact .lax-stat { padding: 4px 7px; }
+body.compact .lax-stat b { font-size: 16px; }
+body.compact .lax-chips { display: none; }
+#lax-sheet { background: #0e1318; padding: 14px 18px 10px; gap: 10px; }
+#lax-sheet .sheet-head h2 { font-size: 22px; }
+#lax-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0e1318; }
+body.compact #lax-sheet { padding: 8px 12px 6px; gap: 6px; }

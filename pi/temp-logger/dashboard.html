@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080b0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Temps">
+<title>Home temps</title>
+<style>
+  /* Phone version of the Kitchen Home temperature dashboard, served by temp_logger.py at / */
+  :root { --bg: #080b0f; --card: #10151c; --card-2: #1a212b; --line: #232b36; --text: #e8edf2; --muted: #8b97a6; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom)); min-height: 100vh;
+    display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 500; }
+  #updated { color: var(--muted); font-size: 12px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  .seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .seg button, .toggle { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px;
+    padding: 7px 13px; border-radius: 999px; cursor: pointer; }
+  .seg button.on { background: var(--card-2); color: var(--text); }
+  .toggle { background: var(--card); border: 1px solid var(--line); }
+  .toggle::before { content: '○ '; }
+  .toggle.on { background: var(--card-2); color: var(--text); border-color: #BBBBBB; }
+  .toggle.on::before { content: '● '; }
+  .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .room { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .room .n { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  .room .dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+  .room .v { font-size: 26px; font-weight: 300; font-variant-numeric: tabular-nums; }
+  .room .mm { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chart { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 6px 4px;
+    flex: 1; min-height: 300px; display: flex; flex-direction: column; position: relative; }
+  #readout { min-height: 20px; font-size: 13px; color: var(--muted); padding: 0 6px 4px; font-variant-numeric: tabular-nums; }
+  #readout b { color: var(--text); font-weight: 500; }
+  svg { flex: 1; width: 100%; min-height: 0; touch-action: pan-y; }
+  svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+  #msg { color: var(--muted); font-size: 13px; }
+  .room .x { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  /* Today and System sections. System warnings use a ⚠ plus bold white text and an orange border,
+     never red vs green, so they read with colour blindness. */
+  section { display: flex; flex-direction: column; gap: 8px; }
+  [hidden] { display: none !important; }
+  h2 { margin: 6px 0 0; font-size: 16px; font-weight: 500; }
+  .note { color: var(--muted); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    overflow: hidden; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 400; }
+  tr:last-child td { border-bottom: 0; }
+  td small { color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font-size: 13px; }
+  .tile.warn { border-color: #E69F00; }
+  .tile .t { display: flex; justify-content: space-between; gap: 6px; font-size: 14px; margin-bottom: 4px; }
+  .tile .t span { color: var(--muted); font-size: 12px; }
+  .tile .w { font-weight: 600; margin-top: 4px; }
+  .bar { height: 6px; background: var(--card-2); border-radius: 3px; margin: 3px 0 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #56B4E9; }
+  .bar i.hot { background: #E69F00; }
+  .kv { display: flex; justify-content: space-between; color: var(--muted); }
+  .kv b { color: var(--text); font-weight: 400; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Home temps</h1>
+  <span id="updated"></span>
+</header>
+<div class="controls">
+  <div class="seg" id="metric">
+    <button data-metric="temp">Temperature</button>
+    <button data-metric="hum">Humidity</button>
+    <button data-metric="pres">Pressure</button>
+  </div>
+  <div class="seg" id="range">
+    <button data-hours="24">24 h</button>
+    <button data-hours="168">7 d</button>
+    <button data-hours="720">30 d</button>
+  </div>
+  <div class="seg" id="view">
+    <button data-view="lines">Lines</button>
+    <button data-view="avg">Average</button>
+    <button data-view="hilo">High/Low</button>
+  </div>
+  <button class="toggle" id="outside">Outside</button>
+</div>
+<div class="rooms" id="rooms"></div>
+<div class="chart">
+  <div id="readout">Touch the chart to read values.</div>
+  <svg id="svg" preserveAspectRatio="none"></svg>
+</div>
+<div id="msg"></div>
+<section id="today" hidden>
+  <h2>Today</h2>
+  <div class="note" id="today-note"></div>
+  <table id="today-table"></table>
+</section>
+<section id="system" hidden>
+  <h2>System</h2>
+  <div class="tiles" id="pi-tiles"></div>
+  <div class="note" id="net-note"></div>
+  <table id="outages"></table>
+</section>
+
+<script>
+'use strict';
+// Same colours as the Echo dashboard, chosen for red-green colour blindness (see assets/dashboard.js).
+const COLORS = { Office: '#E69F00', 'Living room': '#56B4E9', Bedroom: '#FFFFFF', Outside: '#BBBBBB' };
+// Outside is told apart by its dashes, not its colour: dashed line, dashed outline bar, dashed swatch.
+const OUTSIDE_BAR = ' fill-opacity=".18" stroke="#BBBBBB" stroke-width="1.5" stroke-dasharray="3 2"';
+const swatch = (r, c) => (r === 'Outside'
+  ? `width:16px;height:0;border-radius:0;border-top:2px dashed ${c}`
+  : `background:${c}`);
+const color = (r, i) => COLORS[r] || ['#F0E442', '#009E73', '#D55E00'][i % 3];
+const $ = (s) => document.querySelector(s);
+const pref = (k, d) => { try { const v = localStorage.getItem('temps.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem('temps.' + k, JSON.stringify(v)); } catch (e) {} };
+
+let metric = pref('metric', 'temp'), hours = pref('hours', 24), outside = pref('outside', false), view = pref('view', 'lines');
+let data = null, geom = null, comfort = null, summary = null, system = null;
+const HUMID = 60; // % RH: the chart shades humidity above this as "too humid"
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clock = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dur = (s) => (s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min' : s < 86400 ? (s / 3600).toFixed(1) + ' h' : (s / 86400).toFixed(1) + ' d');
+const TREND = { rising: '↑ rising', falling: '↓ falling', steady: '→ steady' };
+// Dew point in °F from °F and %RH (Magnus formula, same as the logger).
+function dewF(tf, rh) {
+  if (!(rh > 0)) return null;
+  const t = (tf - 32) * 5 / 9, g = Math.log(rh / 100) + 17.62 * t / (243.12 + t);
+  return 243.12 * g / (17.62 - g) * 9 / 5 + 32;
+}
+
+function fmtTick(ts, h) {
+  const d = new Date(ts * 1000);
+  if (h <= 24) { let x = d.getHours(); const ap = x >= 12 ? 'p' : 'a'; return (x % 12 || 12) + ap; }
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+const fmt = (v) => metric === 'hum' ? Math.round(v) + '%' : metric === 'pres' ? v.toFixed(1) + ' hPa' : v.toFixed(1) + '°';
+const gapLimit = (h) => Math.max(900, h * 3600 / 100); // a longer gap breaks the line (a Pi was offline)
+const orDefault = (v, d) => (v === null || v === undefined ? d : v);
+
+/* Three views of the same readings:
+ *   Lines    - the readings. 7 d / 30 d are lightly smoothed so heating spikes don't tangle the lines.
+ *   Average  - a moving average over a long window (2 h / 1 day / 3 days): just the trend.
+ *   High/Low - a bar per room for each day (24 h: each 3 hours) from its lowest to its highest reading. */
+const LINE_WIN = (h) => (h <= 24 ? 0 : h <= 168 ? 4 : 12) * 3600;
+const AVG_WIN = (h) => (h <= 24 ? 2 : h <= 168 ? 24 : 72) * 3600;
+
+// Averages each point with its neighbours within ±win/2, never across a gap. With `taper` the window narrows
+// toward the ends of each run so the line finishes exactly on the current reading.
+function smoothSeries(pts, h, win, taper) {
+  if (!win || pts.length < 3) return pts;
+  const out = [];
+  for (let s = 0; s < pts.length;) {
+    let e = s;
+    while (e + 1 < pts.length && pts[e + 1][0] - pts[e][0] <= gapLimit(h)) e++;
+    for (let i = s; i <= e; i++) {
+      const t = pts[i][0], half = taper ? Math.min(win / 2, t - pts[s][0], pts[e][0] - t) : win / 2;
+      let sum = 0, n = 0;
+      for (let j = i; j >= s && t - pts[j][0] <= half; j--) { sum += pts[j][1]; n++; }
+      for (let j = i + 1; j <= e && pts[j][0] - t <= half; j++) { sum += pts[j][1]; n++; }
+      out.push([t, sum / n]);
+    }
+    s = e + 1;
+  }
+  return out;
+}
+
+// Local midnights between t0 and t1, every `every` days (setDate keeps them on midnight across DST).
+function midnights(t0, t1, every) {
+  const out = [], d = new Date(t0 * 1000);
+  for (d.setHours(24, 0, 0, 0); d.getTime() / 1000 < t1; d.setDate(d.getDate() + every)) out.push(d.getTime() / 1000);
+  return out;
+}
+
+// High/Low: split the range into local days (24 h: 3-hour blocks) and find each room's low and high in each.
+// Points are [ts, avg, min, max]; the logger sends each bucket's true min/max, so these are real extremes.
+function hiLoGroups(series, t0, t1, h) {
+  const starts = [], d = new Date(t0 * 1000);
+  if (h <= 24) d.setHours(Math.floor(d.getHours() / 3) * 3, 0, 0, 0); else d.setHours(0, 0, 0, 0);
+  for (;;) {
+    starts.push(d.getTime() / 1000);
+    if (d.getTime() / 1000 >= t1) break;
+    if (h <= 24) d.setHours(d.getHours() + 3); else d.setDate(d.getDate() + 1);
+  }
+  const groups = starts.slice(0, -1).map((s, i) => ({ s, e: starts[i + 1], rooms: {} }));
+  Object.keys(series).forEach((n) => {
+    let gi = 0;
+    series[n].forEach((p) => {
+      while (gi < groups.length - 1 && p[0] >= groups[gi].e) gi++;
+      const g = groups[gi];
+      if (p[0] < g.s || p[0] >= g.e) return;
+      const r = g.rooms[n] || (g.rooms[n] = [Infinity, -Infinity]);
+      r[0] = Math.min(r[0], p[2]); r[1] = Math.max(r[1], p[3]);
+    });
+  });
+  return groups.filter((g) => Object.keys(g.rooms).length);
+}
+
+function currentSeries() {
+  const out = {};
+  data.rooms.forEach((r) => {
+    if (r === 'Outside' && !outside) return;
+    const s = metric === 'hum' ? data.hums[r] : metric === 'pres' ? data.pres[r] : data.temps[r];
+    if (s && s.length) out[r] = s;
+  });
+  return out;
+}
+
+function render() {
+  if (!data) return;
+  document.querySelectorAll('#metric button').forEach((b) => b.classList.toggle('on', b.dataset.metric === metric));
+  document.querySelectorAll('#range button').forEach((b) => b.classList.toggle('on', +b.dataset.hours === hours));
+  document.querySelectorAll('#view button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+  $('#outside').classList.toggle('on', outside);
+  const series = currentSeries();
+  const cr = (comfort && comfort.rooms) || {}, pr = (comfort && comfort.pressure) || {};
+  $('#rooms').innerHTML = Object.keys(series).map((r) => {
+    const s = series[r], c = cr[r], p = pr[r];
+    let big = fmt(s[s.length - 1][1]), extra = '';
+    if (metric === 'pres' && p) {
+      big = `${p.inhg.toFixed(2)}<small style="font-size:14px"> inHg</small>`;
+      extra = `${p.hpa.toFixed(1)} hPa · ${p.trend ? TREND[p.trend] + ` (${p.change_3h_hpa > 0 ? '+' : ''}${p.change_3h_hpa} in 3 h)` : '3 h trend after 3 h of data'}`;
+    } else if (metric !== 'pres' && c && c.dew_point_f !== null) {
+      extra = `Dew point ${c.dew_point_f.toFixed(0)}°`;
+    }
+    return `<div class="room"><div class="n"><span class="dot" style="${swatch(r, color(r, data.rooms.indexOf(r)))}"></span>${r}</div>`
+      + `<div class="v">${big}</div>`
+      + `<div class="mm">${fmt(Math.min(...s.map((p) => p[2])))} – ${fmt(Math.max(...s.map((p) => p[3])))}</div>`
+      + (extra ? `<div class="x">${extra}</div>` : '') + '</div>';
+  }).join('');
+  $('#readout').textContent = view === 'hilo' ? 'Touch a bar to read its low and high.' : 'Touch the chart to read values.';
+  draw(series);
+}
+
+function renderToday() {
+  $('#today').hidden = !summary;
+  if (!summary) return;
+  const rooms = Object.keys(summary.rooms).sort((a, b) => (a === 'Outside') - (b === 'Outside') || a.localeCompare(b));
+  const rate = (v) => (v === undefined || v === null ? '–' : (v > 0 ? '+' : '') + v.toFixed(1) + '°/h');
+  $('#today-table').innerHTML = '<tr><th>Room</th><th>High</th><th>Low</th><th>vs Outside</th><th>After sunrise</th></tr>'
+    + rooms.map((r) => {
+      const s = summary.rooms[r], out = r === 'Outside';
+      return `<tr><td>${esc(r)}${summary.warmed_fastest === r ? ' ★' : ''}</td>`
+        + `<td>${s.high_f.toFixed(1)}° <small>${clock(s.high_at)}</small></td>`
+        + `<td>${s.low_f.toFixed(1)}° <small>${clock(s.low_at)}</small></td>`
+        + `<td>${out || s.vs_outside_f === null || s.vs_outside_f === undefined ? '–' : (s.vs_outside_f > 0 ? '+' : '') + s.vs_outside_f.toFixed(1) + '°'}</td>`
+        + `<td>${out ? '–' : rate(s.warm_rate_f_per_h)}</td></tr>`;
+    }).join('');
+  const sr = summary.sunrise ? `Sunrise ${clock(summary.sunrise)}. ` : '';
+  $('#today-note').textContent = summary.warmed_fastest
+    ? `${sr}Warmed fastest in the ${summary.warm_window_s / 3600} h after sunrise: ${summary.warmed_fastest} ★ (${rate(summary.rooms[summary.warmed_fastest].warm_rate_f_per_h)}). "vs Outside" is the average difference today.`
+    : `${sr}The warm-up comparison appears an hour after sunrise. "vs Outside" is the average difference today.`;
+}
+
+function renderSystem() {
+  $('#system').hidden = !system;
+  if (!system) return;
+  $('#pi-tiles').innerHTML = system.pis.map((p) => {
+    const warn = p.warnings && p.warnings.length;
+    let body = '';
+    if (!p.ok) body = `<div class="note">Not responding</div>`;
+    else if (p.limited) body = `<div class="kv">Home Assistant <b>answering</b></div>`
+      + (p.mem_free_mb !== undefined ? `<div class="kv">Free memory <b>${Math.round(p.mem_free_mb)} MB</b></div>` : '')
+      + `<div class="note">No CPU or disk data: this Pi runs Home Assistant OS.</div>`;
+    else {
+      body = `<div class="kv">CPU <b>${p.cpu_c !== undefined ? p.cpu_c.toFixed(0) + ' °C' : '–'}</b></div>`
+        + `<div class="kv">Up <b>${dur(p.uptime_s)}</b></div><div class="kv">Load <b>${p.load.join(' ')}</b></div>`
+        + p.disks.map((d) => `<div class="kv">${esc(d.path)} <b>${d.used_pct.toFixed(0)}% · ${d.free_gb >= 1000 ? (d.free_gb / 1000).toFixed(1) + ' TB' : d.free_gb.toFixed(0) + ' GB'} free</b></div>`
+          + `<div class="bar"><i class="${d.used_pct > system.disk_warn_pct ? 'hot' : ''}" style="width:${Math.min(100, d.used_pct)}%"></i></div>`).join('');
+    }
+    return `<div class="tile${warn ? ' warn' : ''}"><div class="t">${esc(p.name)}<span>${esc(p.host || '')}</span></div>${body}`
+      + (warn ? `<div class="w">⚠ ${p.warnings.map(esc).join(', ')}</div>` : '') + '</div>';
+  }).join('');
+  const net = system.internet;
+  $('#net-note').innerHTML = `Internet: <b>${net.up === null ? 'checking…' : net.up ? 'up' : '⚠ DOWN'}</b> · `
+    + `${net.outages_7d} outage${net.outages_7d === 1 ? '' : 's'} in the last 7 days${net.outages_7d ? ` (${dur(net.down_7d_s)} total)` : ''}.`
+    + ' Checked every minute from the Office Pi.';
+  $('#outages').hidden = !system.outages.length;
+  $('#outages').innerHTML = '<tr><th>Outage started</th><th>Ended</th><th>Lasted</th></tr>' + system.outages.map((o) =>
+    `<tr><td>${new Date(o.start * 1000).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>`
+    + `<td>${o.ongoing ? '<b>still down</b>' : clock(o.end)}</td><td>${dur(o.duration_s)}</td></tr>`).join('');
+}
+
+function draw(series) {
+  const svg = $('#svg');
+  const W = svg.clientWidth || 360, H = svg.clientHeight || 300;
+  const hilo = view === 'hilo';
+  const padL = 34, padR = hilo ? 8 : W < 500 ? 74 : 92, padT = 8, padB = 20;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const names = Object.keys(series);
+  if (!names.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No data</text>`; geom = null; return; }
+  let t1 = Date.now() / 1000;
+  // Long ranges start at the first reading when there isn't that much history yet, instead of leaving it blank.
+  const asked = t1 - data.hours * 3600;
+  let t0 = asked;
+  if (data.hours > 24) t0 = Math.max(t0, Math.min(...names.map((n) => series[n][0][0])) - 3600);
+  const lines = {};
+  let groups = null, lo = Infinity, hi = -Infinity;
+  if (hilo) {
+    groups = hiLoGroups(series, t0, t1, data.hours);
+    // Whole days (3-hour blocks at 24 h): drop a first one the range cut in half, and run the axis to the end of today's.
+    if (groups.length > 1 && groups[0].s < asked) groups.shift();
+    if (groups.length) { t0 = groups[0].s; t1 = groups[groups.length - 1].e; }
+    groups.forEach((gr) => names.forEach((n) => { const r = gr.rooms[n]; if (r) { lo = Math.min(lo, r[0]); hi = Math.max(hi, r[1]); } }));
+  } else {
+    names.forEach((n) => {
+      lines[n] = view === 'avg' ? smoothSeries(series[n], data.hours, AVG_WIN(data.hours), false)
+        : smoothSeries(series[n], data.hours, LINE_WIN(data.hours), true);
+      lines[n].forEach((p) => { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); });
+    });
+  }
+  // Scale to what's actually drawn, snapped to round gridlines with no extra padding.
+  const span = Math.max(2, hi - lo);
+  const step = [1, 2, 5, 10, 20, 25].find((s) => span * 1.2 / s <= 6) || 50;
+  lo = Math.floor(lo / step) * step; hi = Math.max(Math.ceil(hi / step) * step, lo + step);
+  if (metric === 'hum') { lo = Math.max(0, lo); hi = Math.min(100, hi); }
+  const x = (t) => padL + (t - t0) / (t1 - t0) * (W - padL - padR);
+  const y = (v) => padT + (hi - v) / (hi - lo) * (H - padT - padB);
+  const unit = metric === 'hum' ? '%' : metric === 'pres' ? '' : '°';
+  let g = '';
+  // Humidity: shade everything above 60% as "too humid", bounded by a dashed line at 60%.
+  if (metric === 'hum' && hi > HUMID) {
+    const top = y(hi), b60 = y(Math.max(lo, HUMID));
+    g += `<rect x="${padL}" y="${top}" width="${W - padL - padR}" height="${Math.max(0, b60 - top)}" fill="rgba(255,255,255,.06)"/>`
+      + (lo < HUMID ? `<line x1="${padL}" x2="${W - padR}" y1="${b60}" y2="${b60}" stroke="rgba(255,255,255,.45)" stroke-dasharray="2 4"/>` : '')
+      + `<text x="${padL + 6}" y="${top + 13}" style="fill:rgba(255,255,255,.6)">too humid (over ${HUMID}%)</text>`;
+  }
+  for (let v = lo; v <= hi; v += step) {
+    g += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.07)"/>`
+      + `<text x="${padL - 5}" y="${y(v) + 4}" text-anchor="end">${v}${unit}</text>`;
+  }
+  if (hilo) {
+    // A faint line between days (blocks), each labelled under its bars: hour at 24 h, weekday at 7 d, date at 30 d.
+    const every = data.hours <= 168 ? 1 : Math.ceil(groups.length / 6);
+    groups.forEach((gr, i) => {
+      if (i) g += `<line x1="${x(gr.s)}" x2="${x(gr.s)}" y1="${padT}" y2="${H - padB}" stroke="rgba(255,255,255,.07)"/>`;
+      if ((groups.length - 1 - i) % every) return; // keep today labelled
+      const d = new Date(gr.s * 1000);
+      const label = data.hours <= 24 ? fmtTick(gr.s, 24) : data.hours <= 168 ? d.toLocaleDateString('en-US', { weekday: 'short' }) : (d.getMonth() + 1) + '/' + d.getDate();
+      g += `<text x="${x((gr.s + gr.e) / 2)}" y="${H - 4}" text-anchor="middle">${label}</text>`;
+    });
+  } else if (data.hours <= 24) {
+    const ticks = W < 500 ? 4 : 6;
+    for (let i = 0; i <= ticks; i++) {
+      const t = t0 + (t1 - t0) * i / ticks;
+      g += `<text x="${x(t)}" y="${H - 4}" text-anchor="${i === 0 ? 'start' : i === ticks ? 'end' : 'middle'}">${fmtTick(t, data.hours)}</text>`;
+    }
+  } else {
+    // Faint line at midnight; 7 d names the day in the middle of it, 30 d dates the line (about 6 labels).
+    const week = data.hours <= 168;
+    midnights(t0, t1, week ? 1 : Math.ceil((t1 - t0) / 86400 / 6)).forEach((t) => {
+      g += `<line x1="${x(t)}" x2="${x(t)}" y1="${padT}" y2="${H - padB}" stroke="rgba(255,255,255,.07)"/>`;
+      const lt = week ? t + 12 * 3600 : t;
+      if (x(lt) < padL + 12 || x(lt) > W - padR - 12) return;
+      const d = new Date(lt * 1000);
+      g += `<text x="${x(lt)}" y="${H - 4}" text-anchor="middle">${week ? d.toLocaleDateString('en-US', { weekday: 'short' }) : (d.getMonth() + 1) + '/' + d.getDate()}</text>`;
+    });
+  }
+  if (hilo) {
+    // One rounded bar per room in each day, side by side; Outside is a faint bar with a dashed outline.
+    groups.forEach((gr) => {
+      const slot = x(gr.e) - x(gr.s), n = names.length;
+      const bw = Math.max(2, Math.min(16, slot * 0.62 /(n + (n - 1) * 0.35))), gap = bw * 0.35;
+      const tw = n * bw + (n - 1) * gap;
+      const cx = x((gr.s + gr.e) / 2);
+      names.forEach((nm, i) => {
+        const r = gr.rooms[nm];
+        if (!r) return;
+        const top = y(r[1]), h = Math.max(bw, y(r[0]) - top);
+        g += `<rect x="${(cx - tw / 2 + i * (bw + gap)).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"`
+          + ` rx="${(bw / 2).toFixed(1)}" fill="${color(nm, data.rooms.indexOf(nm))}"${nm === 'Outside' ? OUTSIDE_BAR : ''}/>`;
+      });
+    });
+  } else {
+    names.forEach((n) => {
+      let d = '', prev = null;
+      lines[n].forEach((p) => {
+        const gap = prev && p[0] - prev[0] > gapLimit(data.hours);
+        d += `${!prev || gap ? 'M' : 'L'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`;
+        prev = p;
+      });
+      const out = n === 'Outside';
+      g += `<path d="${d}" fill="none" stroke="${color(n, data.rooms.indexOf(n))}" stroke-width="${out ? 1.6 : view === 'avg' ? 2.6 : 2.2}"`
+        + `${out ? ' stroke-dasharray="5 4"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+    });
+    // Name each line at its right end, nudged apart when they finish close together.
+    const labels = names.map((n) => {
+      const last = lines[n][lines[n].length - 1];
+      return { n, c: color(n, data.rooms.indexOf(n)), ly: y(last[1]), lx: x(last[0]) };
+    }).sort((a, b) => a.ly - b.ly);
+    labels.forEach((l, i) => { l.ty = Math.max(l.ly, padT + 10, i ? labels[i - 1].ty + 15 : -Infinity); });
+    for (let i = labels.length - 1; i >= 0; i--) {
+      labels[i].ty = Math.min(labels[i].ty, i === labels.length - 1 ? H - padB - 4 : labels[i + 1].ty - 15);
+    }
+    labels.forEach((l) => {
+      const tx = W - padR + 7;
+      g += `<line x1="${l.lx.toFixed(1)}" y1="${l.ly.toFixed(1)}" x2="${tx - 2}" y2="${l.ty.toFixed(1)}" stroke="${l.c}" opacity=".6"/>`
+        + `<text x="${tx}" y="${(l.ty + 4).toFixed(1)}" style="fill:${l.c}">${l.n}</text>`;
+    });
+  }
+  g += `<line id="cursor" y1="${padT}" y2="${H - padB}" stroke="rgba(255,255,255,.35)" visibility="hidden"/>`;
+  svg.innerHTML = g;
+  // The readout shows what's drawn: raw readings for Lines, the average for Average, the bar for High/Low.
+  geom = { series: view === 'avg' ? lines : series, groups, names, t0, t1, padL, padR, W, x };
+}
+
+// Touch or hover the chart: show each room's value at that moment (High/Low: that bar's low and high).
+function readout(ev) {
+  if (!geom) return;
+  const svg = $('#svg'), r = svg.getBoundingClientRect();
+  const px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+  const frac = (px - geom.padL) / (geom.W - geom.padL - geom.padR);
+  if (frac < 0 || frac > 1) return;
+  let t = geom.t0 + frac * (geom.t1 - geom.t0), when, parts;
+  if (geom.groups) {
+    const gr = geom.groups.find((g) => t >= g.s && t < g.e);
+    if (!gr) return;
+    t = Math.min(Math.max((gr.s + gr.e) / 2, geom.t0), geom.t1);
+    const s = new Date(gr.s * 1000);
+    when = data.hours <= 24 ? `${fmtTick(gr.s, 24)}–${fmtTick(gr.e, 24)}`
+      : s.toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' });
+    parts = geom.names.filter((n) => gr.rooms[n]).map((n) => `${n} <b>${fmt(gr.rooms[n][0])}–${fmt(gr.rooms[n][1])}</b>`);
+  } else {
+    parts = Object.keys(geom.series).map((n) => {
+      let best = null;
+      for (const p of geom.series[n]) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+      if (!best || Math.abs(best[0] - t) >= 3600 + data.hours * 30) return null;
+      // Lines view of temperature/humidity: add that moment's dew point from the matching reading.
+      let dew = '';
+      if (view === 'lines' && metric !== 'pres' && data.pairs[n] && data.pairs[n][best[0]]) {
+        const pr = data.pairs[n][best[0]], d = dewF(pr[0], pr[1]);
+        if (d !== null) dew = ` <small>dew ${d.toFixed(0)}°</small>`;
+      }
+      return `${n} <b>${fmt(best[1])}</b>${dew}`;
+    }).filter(Boolean);
+    when = new Date(t * 1000).toLocaleString([], data.hours <= 24 ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric' });
+    if (view === 'avg') when += ' avg';
+  }
+  $('#readout').innerHTML = `${when} · ${parts.join(' · ')}`;
+  const c = $('#cursor');
+  c.setAttribute('x1', geom.x(t)); c.setAttribute('x2', geom.x(t)); c.setAttribute('visibility', 'visible');
+}
+['mousemove', 'touchstart', 'touchmove'].forEach((e) => $('#svg').addEventListener(e, readout, { passive: true }));
+
+async function load() {
+  try {
+    const r = await fetch(`history?hours=${hours}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const rooms = Object.keys(j.series).sort((a, b) => (a === 'Outside') - (b === 'Outside') || a.localeCompare(b));
+    // Points become [ts, avg, min, max]; an older logger without min/max just repeats the average.
+    const temps = {}, hums = {}, pairs = {}, pres = j.pressure || {};
+    rooms.forEach((rm) => {
+      temps[rm] = j.series[rm].map((p) => [p[0], p[1], orDefault(p[3], p[1]), orDefault(p[4], p[1])]);
+      const h = j.series[rm].filter((p) => p[2] !== null).map((p) => [p[0], p[2], orDefault(p[5], p[2]), orDefault(p[6], p[2])]);
+      if (h.length) hums[rm] = h;
+      pairs[rm] = {};
+      j.series[rm].forEach((p) => { if (p[2] !== null) pairs[rm][p[0]] = [p[1], p[2]]; });
+    });
+    // Pressure comes only from the Office Sense HAT; its points are already [ts, avg, min, max].
+    const allRooms = rooms.concat(Object.keys(pres).filter((r) => rooms.indexOf(r) < 0));
+    data = { rooms: allRooms, temps, hums, pres, pairs, hours };
+    $('#msg').textContent = '';
+    $('#updated').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    render();
+  } catch (e) {
+    $('#msg').textContent = "Couldn't reach the logger (" + e.message + ').';
+  }
+  // The extras load on their own, so one failing doesn't blank the chart. Relative URLs: also works via Tailscale.
+  const getJ = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  [comfort, summary, system] = await Promise.all([getJ('comfort'), getJ('summary'), getJ('system')]);
+  renderToday(); renderSystem();
+  if (data) render();
+}
+
+$('#metric').addEventListener('click', (e) => { const b = e.target.closest('[data-metric]'); if (!b) return; metric = b.dataset.metric; save('metric', metric); render(); });
+$('#range').addEventListener('click', (e) => { const b = e.target.closest('[data-hours]'); if (!b) return; hours = +b.dataset.hours; save('hours', hours); load(); });
+$('#view').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (!b) return; view = b.dataset.view; save('view', view); render(); });
+$('#outside').addEventListener('click', () => { outside = !outside; save('outside', outside); render(); });
+window.addEventListener('resize', render);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
+load();
+</script>
+</body>
+</html>
