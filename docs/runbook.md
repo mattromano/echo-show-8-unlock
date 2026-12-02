@@ -182,3 +182,8 @@ Check items off as they're done, and log anything unexpected in the Log section 
   - Also **Office Pi** `dc:a6:32:20:42:94` → 192.168.4.34 and **Bedroom Pi** `e4:5f:01:10:f2:98` → 192.168.4.98. Home Assistant (.37) and the Hue Bridge (.2) were already reserved.
   - Before this, the Show 5 had moved between .24, .105, .76, .71, .131 and .66.
 - eero's device list can show a stale `ip`. Confirm with `arp -a` or `ip addr` on the device before reserving.
+- Router settings changed 2026-12-01: **local DNS caching on**, and the **OpenRCT2 port forward (11753 → PC) removed**.
+  - Settings writes go to `PUT /2.2/networks/{id}/settings`. The older `PUT .../dns` returns 404, so the HA eero integration's DNS caching switch is broken.
+  - **A DNS change restarts the whole eero network** (about 3½ minutes; the internet itself was down about 1½). Do it at night.
+  - Clearing the unused custom DNS (192.168.4.118) through `/settings` restarted the network but didn't clear it. It's harmless while the DNS mode is automatic.
+- Network history for HA (charts, 3-month backfill) lives in the home-assistant-config repo, `network-views/`.
