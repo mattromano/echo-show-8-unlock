@@ -135,6 +135,37 @@ select { background: var(--bg-2); color: var(--text); border: 1px solid var(--li
 .ring-label { font-size: 26px; margin: 6px 0 28px; opacity: .9; }
 .pill.big { padding: 16px 34px; font-size: 22px; }
 
+/* ---- earthquake alert (quake.js) ---- */
+.quake { position: fixed; inset: 0; z-index: 60; background: #0b0f14; display: flex; }
+.quake-inner { flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 28px 36px 24px;
+  border: 10px solid #E69F00; animation: qpulse 1.6s infinite; }
+.quake.confirmed .quake-inner { border-color: #0072B2; animation: none; }
+.quake.unconfirmed .quake-inner { border-color: #5d6166; animation: none; }
+@keyframes qpulse { 0%, 100% { border-color: #E69F00; } 50% { border-color: rgba(230,159,0,.35); } }
+.quake-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+.quake-head { font-size: 64px; font-weight: 600; letter-spacing: -1px; line-height: 1; }
+.quake.unconfirmed .quake-head { color: var(--muted); }
+.quake-sub { font-size: 24px; margin-top: 10px; opacity: .9; }
+.quake-when { font-size: 20px; color: var(--muted); white-space: nowrap; text-align: right; }
+.quake-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; }
+.qs { background: rgba(255,255,255,.06); border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; }
+.qs b { font-size: 58px; font-weight: 300; line-height: 1.05; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qs span { font-size: 18px; margin-top: 4px; }
+.qs i { font-style: normal; font-size: 16px; color: var(--muted); min-height: 1.2em; }
+.quake-trace { flex: 1; min-height: 60px; width: 100%; }
+.quake-bottom { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.quake-extra { font-size: 18px; color: var(--muted); }
+body.compact .quake-inner { padding: 14px 20px 12px; gap: 10px; border-width: 7px; }
+body.compact .quake-head { font-size: 40px; }
+body.compact .quake-sub { font-size: 17px; margin-top: 6px; }
+body.compact .quake-when { font-size: 15px; }
+body.compact .qs { padding: 8px 12px; border-radius: 10px; }
+body.compact .qs b { font-size: 36px; }
+body.compact .qs span { font-size: 14px; }
+body.compact .qs i { font-size: 12px; }
+body.compact .quake-extra { font-size: 14px; }
+body.compact .quake-bottom .pill.big { padding: 10px 26px; font-size: 18px; }
+
 /* ---- screensaver ---- */
 .saver { z-index: 40; }
 .saver-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(0,0,0,.65) 100%); }

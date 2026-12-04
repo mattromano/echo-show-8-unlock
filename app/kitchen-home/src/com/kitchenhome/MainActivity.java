@@ -32,6 +32,7 @@ import java.util.List;
  */
 public class MainActivity extends Activity {
     private WebView web;
+    private volatile boolean resumed;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,9 +61,31 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 deliverTimer(getIntent());
+                deliverQuake(getIntent());
             }
         });
         web.loadUrl("file:///android_asset/index.html");
+        QuakeWatcher.start(this);
+    }
+
+    /** Called from QuakeWatcher's thread. A new alert comes to the front; an update only refreshes the card. */
+    void raiseQuake(final String json, final boolean bringToFront) {
+        if (bringToFront && !resumed) {
+            startActivity(new Intent(this, MainActivity.class).putExtra("quakeAlert", json)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            return;
+        }
+        runOnUiThread(() -> {
+            if (web != null) web.evaluateJavascript("window.onQuakeAlert && window.onQuakeAlert(" + json + ")", null);
+        });
+    }
+
+    /** If this launch came from a quake alert, hand it to the page. */
+    private void deliverQuake(Intent intent) {
+        if (web == null || intent == null || !intent.hasExtra("quakeAlert")) return;
+        String json = intent.getStringExtra("quakeAlert");
+        intent.removeExtra("quakeAlert");
+        web.evaluateJavascript("window.onQuakeAlert && window.onQuakeAlert(" + json + ")", null);
     }
 
     /** If this launch came from a finished kitchen timer, tell the page to ring. */
@@ -92,7 +115,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (web != null) web.evaluateJavascript("window.onHomeResume && window.onHomeResume()", null);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        resumed = false;
     }
 
     @Override
@@ -100,6 +130,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (intent.hasExtra("timerDone")) { deliverTimer(intent); return; }
+        if (intent.hasExtra("quakeAlert")) { deliverQuake(intent); return; }
         // Pressing Home while already home: close any open panel.
         if (web != null) web.evaluateJavascript("window.onHomePressed && window.onHomePressed()", null);
     }
@@ -145,6 +176,10 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        /** The quake card was closed: never show this alert again. */
+        @JavascriptInterface
+        public void dismissQuake(String id) { QuakeWatcher.dismiss(MainActivity.this, id); }
+
         /** file:// URLs of photos in /sdcard/Pictures/KitchenHome (for the background slideshow). */
         @JavascriptInterface
         public String localPhotos() {
