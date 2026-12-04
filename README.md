@@ -31,6 +31,7 @@ ours; swap in your own (the spots to change are listed in [Part 5](#5-kitchen-ho
 | 7 | [Room temperature sensors](#7-room-temperature-sensors-raspberry-pi) | a Raspberry Pi + Sense HAT or AM2302/DHT22 |
 | 8 | [Temperature history dashboard](#8-temperature-history-dashboard) | Part 7 |
 | 9 | [Calendar card](#9-calendar-card) | Part 5 |
+| 10 | [Quake Node (a spare phone as a quake sensor)](#10-quake-node-a-spare-phone-as-a-quake-sensor) | any Android 7+ phone, the desk-sense Pi |
 | — | [Undo / recovery](#undo-and-recovery), [Known issues](#known-issues), [Repo map](#repo-map) | |
 
 **Echo Show 5 (1st gen, `checkers`)?** Same exploit, different files. See [docs/show5-checkers-notes.md](docs/show5-checkers-notes.md).
@@ -227,6 +228,35 @@ Shows today + the next 3 days from any number of calendars, merged, under the cl
 - **Work calendar only publishes free/busy?** The [phone calendar relay](pi/phone-calendar/README.md) uses an iPhone Shortcut
   to send your phone's events to a Pi, which serves them back as an iCal feed.
 
+## 10. Quake Node (a spare phone as a quake sensor)
+
+A small app (`com.quakenode`, `app/quake-node`) that turns a spare Android phone into a second earthquake sensor for
+**desk-sense**, the Office Pi's Sense HAT seismograph (home-assistant-config repo, `desk-sense/`). We use an old
+Galaxy S7 edge (Android 8).
+
+- **What it does.** A foreground service (with a partial wake lock, so it keeps going with the screen off) reads the
+  accelerometer as fast as the phone allows, measures the real rate over the first 3 s, then band-passes each axis to
+  1-15 Hz like desk-sense. Every second it records `[epoch_s, peak_mg, rms_mg, samples, screen_on]` and every 10 s
+  posts the batch to `POST http://192.168.4.34:8768/remote` as `{"dev": "office-phone", "model": ..., "rows": [...]}`.
+  Unsent rows are kept (up to an hour) and retried. It starts on boot and after an update.
+- **How desk-sense uses it.** A local quake alert on the Echo Shows needs both sensors to agree: the Sense HAT and the
+  phone each above their own threshold (from a quiet baseline) for 3 s in a row, at the same time, with peaks of a
+  similar size. A bump or someone moving one sensor can't raise the alert. If the phone has sent nothing for 60 s,
+  the Sense HAT alerts alone.
+- **Build and install** (from the 8gigapi, which has the build tools and the signing key):
+  ```sh
+  APP=quake-node scripts/build-kitchen-home.sh --install 192.168.4.38:5555
+  ```
+  Then open **Quake Node** once on the phone. It shows the sensor, sample rate, last second's peak and rows sent.
+  The upload address and device name are the defaults in `NodeService.java` (there is no settings screen yet).
+- **Placing the phone.** Flat, plugged in, somewhere nobody bumps it. On the S7 edge, a quiet spot measured a median
+  of 1.8 mg per second (p99 3.1, max 4.0), so its alert threshold is 5 mg.
+- **Wi-Fi adb on the phone.** `adb tcpip 5555` over USB, then `adb connect <ip>:5555`. It turns off when the phone
+  restarts, so plug it into the PC and run `adb tcpip 5555` again after a reboot.
+- **Cost.** Sampling at the full rate (about 400 Hz on the S7 edge, unbatched) keeps a CPU core busy in the sensor
+  service and holds the phone awake: on the S7 it uses about half a core between the sensor HAL and `system_server`.
+  Keep it on a charger. A lower rate with batching would be much cheaper; quake shaking only needs about 50-100 Hz.
+
 ## Undo and recovery
 
 - **Re-enable any Amazon package:** `scripts\debloat.ps1 -Restore` (or `-Only <pkg>`), and `adb shell pm enable <pkg>` for the OTA packages.
@@ -247,6 +277,7 @@ Shows today + the next 3 days from any number of calendars, merged, under the cl
 
 ```
 app/kitchen-home/      the home screen app (Java + HTML/JS/CSS), README with all features
+app/quake-node/        Quake Node: a spare phone as a second quake sensor for desk-sense
 config/debloat.txt     packages removed in Part 2
 docs/runbook.md        the full step-by-step log with everything we hit
 docs/*-review.md       what we checked in the amonet and boot-root downloads before running them
