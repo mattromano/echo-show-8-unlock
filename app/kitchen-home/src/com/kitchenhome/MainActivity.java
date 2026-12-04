@@ -66,6 +66,10 @@ public class MainActivity extends Activity {
         });
         web.loadUrl("file:///android_asset/index.html");
         QuakeWatcher.start(this);
+        NoiseLogger.start(this);
+        // Room loudness only (never the audio itself): see NoiseLogger.
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 1);
     }
 
     /** Called from QuakeWatcher's thread. A new alert comes to the front; an update only refreshes the card. */
