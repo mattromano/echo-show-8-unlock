@@ -239,6 +239,13 @@ Galaxy S7 edge (Android 8).
   1-15 Hz like desk-sense. Every second it records `[epoch_s, peak_mg, rms_mg, samples, screen_on]` and every 10 s
   posts the batch to `POST http://192.168.4.34:8768/remote` as `{"dev": "office-phone", "model": ..., "rows": [...]}`.
   Unsent rows are kept (up to an hour) and retried. It starts on boot and after an update.
+- **Other sensors (0.2.0).** Each row also carries `hpa, hpa_jump, mic_rms_db, mic_peak_db, lux, prox_cm, gyro_dps,
+  batt_c` (null when a sensor is missing or the mic isn't allowed): mean pressure and the largest change within the
+  second (door slams), mic loudness in dBFS (uncalibrated; computed on the phone from 100 ms buffers, audio is never
+  stored or sent), light, proximity (S7 edge: 0 near, 8 far), the largest rotation rate in deg/s (handling or tilting),
+  and battery temperature once a minute (rows where `epoch_s % 60 == 0`). desk-sense only uses the first columns, so
+  these are logged for later. The app asks for the microphone on first open (or `adb shell pm grant com.quakenode
+  android.permission.RECORD_AUDIO`).
 - **How desk-sense uses it.** A local quake alert on the Echo Shows needs both sensors to agree: the Sense HAT and the
   phone each above their own threshold (from a quiet baseline) for 3 s in a row, at the same time, with peaks of a
   similar size. A bump or someone moving one sensor can't raise the alert. If the phone has sent nothing for 60 s,
