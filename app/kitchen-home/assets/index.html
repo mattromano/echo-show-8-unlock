@@ -289,6 +289,25 @@
   </div>
 </div>
 
+<!-- Earthquake alert (quake.js): full screen until Close -->
+<div id="quake" class="quake hidden">
+  <div class="quake-inner">
+    <div class="quake-top">
+      <div>
+        <div id="quake-head" class="quake-head">Earthquake detected</div>
+        <div id="quake-sub" class="quake-sub"></div>
+      </div>
+      <div id="quake-when" class="quake-when"></div>
+    </div>
+    <div id="quake-stats" class="quake-stats"></div>
+    <canvas id="quake-trace" class="quake-trace"></canvas>
+    <div class="quake-bottom">
+      <div id="quake-extra" class="quake-extra"></div>
+      <button id="quake-close" class="pill primary big">Close</button>
+    </div>
+  </div>
+</div>
+
 <!-- Idle screensaver -->
 <div id="saver" class="saver hidden">
   <div class="bg-layer"></div><div class="bg-layer"></div>
@@ -311,5 +330,6 @@
 <script src="quote.js"></script>
 <script src="rain.js"></script>
 <script src="plane.js"></script>
+<script src="quake.js"></script>
 </body>
 </html>

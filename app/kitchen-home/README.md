@@ -25,6 +25,24 @@ as the HOME activity and shows a local HTML dashboard in a full-screen WebView.
 - **Quote of the day**: one Kindle highlight a day (Readwise, via `pi/daily-quote` on the Office Pi at `:8767`) under the date. Tap it for the full quote, the book and the author. The last quote stays up if the Pi can't be reached.
 - **Idle screensaver** (0.5, **off by default** since the user prefers the dashboard always up; turn it on in Settings → Display): after 5 min (configurable) without a touch, a full-screen slideshow with a big clock, date and weather. Tap to wake. Not shown while a timer is ringing or a panel is open.
 
+## Earthquake alert (0.8.0)
+
+A full-screen card when the Office Pi's desk seismograph (`desk-sense` in the home-assistant-config repo,
+`http://192.168.4.34:8768/alert`) raises an alert. `QuakeWatcher.java` polls the Pi every 3 s from a background
+thread, so it gets through while another app is in front: a new alert brings Kitchen Home forward (like the timer
+alarm) and calls `window.onQuakeAlert(alert)` in `assets/quake.js`.
+- **Shows:** "Earthquake detected", the estimated intensity (MMI, Roman numeral and word), estimated magnitude,
+  peak shaking at the desk (mg) and how long it lasted, then, once USGS reports it, the official magnitude, place,
+  distance, depth and "Did You Feel It?" reports, plus a strip of the shaking. A local alert USGS never confirms turns
+  into "Shaking detected: probably something at the desk".
+- **Stays until Close.** Closed alerts are remembered (`quake.dismissed` in the app's prefs) and never shown again.
+  Updates to the same alert (USGS confirmation) refresh the card without bringing it forward again.
+- **Sound:** three rising tones, twice, when it first appears. Quiet from 10 PM to 7 AM unless the shaking is
+  estimated at MMI IV or more, or USGS says M4.0 or more.
+- **Test it:** `curl -X POST http://192.168.4.34:8768/alert/test` puts up a sample ("Test: Earthquake detected");
+  `curl -X POST http://192.168.4.34:8768/alert/clear` removes it from the Pi.
+- Layout: big four-figure row on the Show 8; `body.compact` shrinks it for the Show 5 (960x480).
+
 ## Calendar card
 
 ![Calendar card preview (sample data)](../../docs/img/kitchen-home-calendar-preview.jpg)
