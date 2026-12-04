@@ -10,7 +10,7 @@
 const QUAKE = { quiet: { from: 22, to: 7 } };
 const QROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 const qRoman = (m) => (m == null ? '–' : QROMAN[Math.max(1, Math.min(10, Math.round(m)))]);
-const qEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const quakeEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 let quakeShown = null;      // id on screen
 let quakeData = null;
 let quakeAgoTimer = null;
@@ -65,7 +65,7 @@ function renderQuake(a) {
   const head = a.status === 'confirmed' ? 'Earthquake detected' :
     a.status === 'unconfirmed' ? 'Shaking detected' : 'Earthquake detected';
   const sub = a.status === 'confirmed'
-    ? (u.mag != null ? `USGS: M${u.mag.toFixed(1)} · ${qEsc(u.place)}` : 'Confirmed by USGS')
+    ? (u.mag != null ? `USGS: M${u.mag.toFixed(1)} · ${quakeEsc(u.place)}` : 'Confirmed by USGS')
     : a.status === 'unconfirmed' ? 'USGS hasn’t reported a quake. Probably something at the desk.'
       : 'Checking with USGS…';
   const stats = [
@@ -77,7 +77,7 @@ function renderQuake(a) {
   if (u.mag != null) stats.push([u.dist_km + ' km', 'Distance', `${u.depth_km} km deep`]);
   $('#quake-head').textContent = (a.test ? 'Test: ' : '') + head;
   $('#quake-sub').innerHTML = sub;
-  $('#quake-stats').innerHTML = stats.map((s) => `<div class="qs"><b>${qEsc(s[0])}</b><span>${qEsc(s[1])}</span><i>${qEsc(s[2])}</i></div>`).join('');
+  $('#quake-stats').innerHTML = stats.map((s) => `<div class="qs"><b>${quakeEsc(s[0])}</b><span>${quakeEsc(s[1])}</span><i>${quakeEsc(s[2])}</i></div>`).join('');
   const extra = [];
   if (u.cdi) extra.push(`People nearby reported intensity ${qRoman(u.cdi)} (${u.felt || 0} reports)`);
   if (u.verdict) extra.push(`Desk: ${u.verdict}${u.snr ? ' (' + u.snr + '× background)' : ''}`);

@@ -45,5 +45,7 @@ if [ "${1:-}" = "--install" ]; then
         adb -s "$dev" install -r "$out/kitchen-home.apk"
         # Sideloaded apps land as "interpret-only" on this Fire OS build and never get compiled; do it now.
         adb -s "$dev" shell cmd package compile -m speed -f com.kitchenhome
+        # Installing (and compiling) stops the app; bring it back so the Echo isn't left on another launcher.
+        adb -s "$dev" shell am start -n com.kitchenhome/.MainActivity >/dev/null
     done
 fi
