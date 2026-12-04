@@ -166,11 +166,17 @@ scripts\build-kitchen-home.ps1 -Install     # creates a signing key in keystore/
 adb shell cmd package set-home-activity com.kitchenhome/.MainActivity
 adb shell pm grant com.kitchenhome android.permission.READ_EXTERNAL_STORAGE
 adb shell pm grant com.kitchenhome android.permission.WRITE_EXTERNAL_STORAGE
+adb shell pm grant com.kitchenhome android.permission.RECORD_AUDIO    # room loudness (0.9.0)
 adb shell settings put secure enabled_notification_listeners com.kitchenhome/com.kitchenhome.MediaListener
 ```
 - **Hue:** ⚙ Settings → Connect Hue bridge, then press the bridge's button.
 - **Your photos:** copy them to `Pictures/KitchenHome` on the Echo (File Explorer → Echo Show 8 → Internal Storage).
 - **Debug the dashboard:** `chrome://inspect` on the PC with the Echo on USB.
+- **Room loudness (0.9.0).** `NoiseLogger` reads the mic and sends one row a second to desk-sense
+  (`POST http://192.168.4.34:8768/remote`, every 10 s) as `kitchen-show8` or `office-show5`, in the Quake Node row
+  layout with only the mic columns filled: `[epoch_s, null, null, 0, screen_on, null, null, mic_rms_db, mic_peak_db]`.
+  dBFS, uncalibrated (quiet room: Show 8 about -60, Show 5 about -75). Audio is reduced to these two numbers on the
+  Echo and never stored or sent. It holds the mic, so Alexa's wake word may not work; the mic-off button gives zeros.
 
 ## 6. Wi-Fi adb and screen mirroring
 
