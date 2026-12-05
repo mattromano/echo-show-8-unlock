@@ -82,6 +82,7 @@ public class NodeService extends Service implements SensorEventListener {
     private double luxNow = Double.NaN, proxNow = Double.NaN;
     private double[] held;                                  // the last finished second, waiting for its aux values
     private Thread mic;
+    private WaveLog wave;                                   // raw accelerometer kept on the phone (WaveLog.java)
     // Per-second aggregates keyed by epoch second. baro: {sum, n, min, max}; gyro: {max}; mic: {sumSq, n, peak}
     private final Map<Long, double[]> baroSec = new HashMap<>(), gyroSec = new HashMap<>(), micSec = new HashMap<>();
 
@@ -106,6 +107,8 @@ public class NodeService extends Service implements SensorEventListener {
         thread.start();
         offsetMs = System.currentTimeMillis() - SystemClock.elapsedRealtime();
         Handler h = new Handler(thread.getLooper());
+        java.io.File ext = getExternalFilesDir(null);
+        if (ext != null) wave = new WaveLog(new java.io.File(ext, "wave"));
         sm.registerListener(this, acc, SensorManager.SENSOR_DELAY_FASTEST, h);
         // The other sensors are optional: a missing one just leaves its columns null.
         baro = sm.getDefaultSensor(Sensor.TYPE_PRESSURE);
@@ -150,6 +153,7 @@ public class NodeService extends Service implements SensorEventListener {
         Sensor t = e.sensor;
         if (t != null && t.getType() != Sensor.TYPE_ACCELEROMETER) { auxEvent(e); return; }
         events++;
+        if (wave != null) wave.add(offsetMs + e.timestamp / 1_000_000L, e.values[0], e.values[1], e.values[2]);
         // Measure the real sample rate over the first 3 s, then build the filters for it.
         if (hp == null) {
             if (firstNs < 0) firstNs = e.timestamp;
@@ -317,6 +321,7 @@ public class NodeService extends Service implements SensorEventListener {
 
     @Override public void onDestroy() {
         ((SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(this);
+        if (wave != null) wave.close();
         if (thread != null) thread.quitSafely();
         if (uploader != null) uploader.interrupt();
         if (mic != null) mic.interrupt();
