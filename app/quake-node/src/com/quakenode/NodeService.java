@@ -52,9 +52,11 @@ import java.util.Map;
  *   prox_cm     proximity distance (latest reading; on the S7 edge 0 = near, 8 = far)
  *   gyro_dps    largest rotation rate within the second (deg/s): the phone being handled or tilted
  *   batt_c      battery temperature (C), only on rows where epoch_s % 60 == 0 (null otherwise)
+ *   mic_low_db, mic_high_db  loudness of the 40-250 Hz band (planes, traffic, hum) and above 2 kHz (voices,
+ *               clatter), dBFS; see Bands
  * Rows are posted every 10 s:
  *   POST <url> {"dev": <name>, "model": ..., "rows": [[epoch_s, peak_mg, rms_mg, n, screen_on,
- *               hpa, hpa_jump, mic_rms_db, mic_peak_db, lux, prox_cm, gyro_dps, batt_c], ...]}
+ *               hpa, hpa_jump, mic_rms_db, mic_peak_db, lux, prox_cm, gyro_dps, batt_c, mic_low_db, mic_high_db], ...]}
  * Prefs ("node"): url (default http://192.168.4.34:8768/remote), name (default "office-phone").
  */
 public class NodeService extends Service implements SensorEventListener {
@@ -66,7 +68,8 @@ public class NodeService extends Service implements SensorEventListener {
     static volatile double lastPeak, rate;
     static volatile String lastError = "", sensorName = "", extras = "";
     static volatile double[] lastRow;
-    static final String[] AUX = {"hpa", "hpa_jump", "mic_rms_db", "mic_peak_db", "lux", "prox_cm", "gyro_dps", "batt_c"};
+    static final String[] AUX = {"hpa", "hpa_jump", "mic_rms_db", "mic_peak_db", "lux", "prox_cm", "gyro_dps", "batt_c",
+            "mic_low_db", "mic_high_db"};
 
     private PowerManager power;
     private PowerManager.WakeLock wake;
@@ -219,16 +222,18 @@ public class NodeService extends Service implements SensorEventListener {
                 if (rec.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("mic init");
                 rec.startRecording();
                 short[] buf = new short[chunk];
+                Bands bands = new Bands(fs);
                 while (true) {
                     int got = rec.read(buf, 0, chunk);
                     if (got <= 0) throw new IllegalStateException("mic read " + got);
+                    bands.lowSs = 0; bands.highSs = 0; bands.add(buf, got);
                     double ss = 0, pk = 0;
                     for (int i = 0; i < got; i++) { double v = buf[i]; ss += v * v; if (Math.abs(v) > pk) pk = Math.abs(v); }
                     long s = System.currentTimeMillis() / 1000;
                     synchronized (micSec) {
                         double[] a = micSec.get(s);
-                        if (a == null) micSec.put(s, new double[]{ss, got, pk});
-                        else { a[0] += ss; a[1] += got; a[2] = Math.max(a[2], pk); }
+                        if (a == null) micSec.put(s, new double[]{ss, got, pk, bands.lowSs, bands.highSs});
+                        else { a[0] += ss; a[1] += got; a[2] = Math.max(a[2], pk); a[3] += bands.lowSs; a[4] += bands.highSs; }
                     }
                 }
             } catch (InterruptedException e) {
@@ -272,6 +277,8 @@ public class NodeService extends Service implements SensorEventListener {
         row[8] = m == null ? Double.NaN : r(db(m[2]), 10);
         row[11] = g == null ? Double.NaN : r(g[0], 100);
         row[12] = s % 60 == 0 ? batteryC() : Double.NaN;
+        row[13] = m == null ? Double.NaN : r(db(Math.sqrt(m[3] / m[1])), 10);
+        row[14] = m == null ? Double.NaN : r(db(Math.sqrt(m[4] / m[1])), 10);
         prune(baroSec, s); prune(gyroSec, s);
         synchronized (micSec) { prune(micSec, s); }
         lastRow = row;
