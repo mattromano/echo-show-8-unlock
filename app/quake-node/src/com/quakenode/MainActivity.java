@@ -20,6 +20,8 @@ public class MainActivity extends Activity {
                     + "Last second: " + String.format("%.2f", NodeService.lastPeak) + " mg peak\n"
                     + "Seconds sent: " + NodeService.rowsSent + "\n"
                     + "Other sensors: " + (NodeService.extras.isEmpty() ? "none" : NodeService.extras) + "\n"
+                    + "Raw waveform kept: " + WaveLog.records + " s this run (" + WaveLog.bytes / 1_000_000 + " MB)"
+                    + (WaveLog.error.isEmpty() ? "" : ", error: " + WaveLog.error) + "\n"
                     + aux()
                     + (NodeService.lastError.isEmpty() ? "" : "Error: " + NodeService.lastError + "\n")
                     + "\nKeep the phone flat, plugged in, and somewhere nobody bumps it.\nYou can turn the screen off.");
