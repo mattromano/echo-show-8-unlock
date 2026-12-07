@@ -54,7 +54,9 @@ import java.util.Map;
  *   batt_c      battery temperature (C), only on rows where epoch_s % 60 == 0 (null otherwise)
  *   mic_low_db, mic_high_db  loudness of the 40-250 Hz band (planes, traffic, hum) and above 2 kHz (voices,
  *               clatter), dBFS; see Bands
- * Rows are posted every 10 s:
+ * Each second's row is posted as soon as it is complete: AUX_WAIT_MS after the second ends (for the last baro,
+ * gyro and mic readings of that second to arrive), so shaking reaches desk-sense within about half a second,
+ * as fast as the Pi's own sensor. Rows that fail to send are kept (up to an hour) and go with the next post:
  *   POST <url> {"dev": <name>, "model": ..., "rows": [[epoch_s, peak_mg, rms_mg, n, screen_on,
  *               hpa, hpa_jump, mic_rms_db, mic_peak_db, lux, prox_cm, gyro_dps, batt_c, mic_low_db, mic_high_db], ...]}
  * Prefs ("node"): url (default http://192.168.4.34:8768/remote), name (default "office-phone").
@@ -83,7 +85,8 @@ public class NodeService extends Service implements SensorEventListener {
     private long offsetMs;
     private Sensor baro, gyro, light, prox;
     private double luxNow = Double.NaN, proxNow = Double.NaN;
-    private double[] held;                                  // the last finished second, waiting for its aux values
+    private static final long AUX_WAIT_MS = 300;            // a finished second waits this long for its aux values
+    private Handler handler;                                // the sensor thread's handler
     private Thread mic;
     private WaveLog wave;                                   // raw accelerometer kept on the phone (WaveLog.java)
     // Per-second aggregates keyed by epoch second. baro: {sum, n, min, max}; gyro: {max}; mic: {sumSq, n, peak}
@@ -109,7 +112,7 @@ public class NodeService extends Service implements SensorEventListener {
         thread = new HandlerThread("quake-node-sensor");
         thread.start();
         offsetMs = System.currentTimeMillis() - SystemClock.elapsedRealtime();
-        Handler h = new Handler(thread.getLooper());
+        Handler h = new Handler(thread.getLooper()); handler = h;
         java.io.File ext = getExternalFilesDir(null);
         if (ext != null) wave = new WaveLog(new java.io.File(ext, "wave"));
         sm.registerListener(this, acc, SensorManager.SENSOR_DELAY_FASTEST, h);
@@ -262,9 +265,9 @@ public class NodeService extends Service implements SensorEventListener {
         row[0] = sec; row[1] = Math.round(peak * 100) / 100.0; row[2] = Math.round(Math.sqrt(sumSq / n) * 100) / 100.0;
         row[3] = n; row[4] = power.isInteractive() ? 1 : 0;
         row[9] = r(luxNow, 10); row[10] = r(proxNow, 10);    // on-change sensors: their value as this second ends
-        // The baro, gyro and mic values for a second can still be arriving when it ends, so a row waits one second.
-        if (held != null) addAux(held);
-        held = row;
+        // The baro, gyro and mic values for a second can still be arriving when it ends (mic buffers are 100 ms,
+        // baro 25 Hz, gyro 50 Hz), so the row waits AUX_WAIT_MS on the sensor thread, then goes out.
+        handler.postDelayed(() -> addAux(row), AUX_WAIT_MS);
     }
 
     private void addAux(double[] row) {
@@ -285,6 +288,7 @@ public class NodeService extends Service implements SensorEventListener {
         synchronized (pending) {
             pending.add(row);
             if (pending.size() > 3600) pending.remove(0);
+            pending.notifyAll();                            // wake the uploader now
         }
     }
 
@@ -293,11 +297,16 @@ public class NodeService extends Service implements SensorEventListener {
     }
 
     private void uploadLoop() {
+        boolean failed = false;
         while (true) {
-            try { Thread.sleep(10_000); } catch (InterruptedException e) { return; }
             List<double[]> rows;
-            synchronized (pending) { rows = new ArrayList<>(pending); }
-            if (rows.isEmpty()) continue;
+            try {
+                if (failed) Thread.sleep(2_000);            // Pi unreachable: retry every 2 s, rows keep queueing
+                synchronized (pending) {
+                    while (pending.isEmpty()) pending.wait(5_000);
+                    rows = new ArrayList<>(pending);
+                }
+            } catch (InterruptedException e) { return; }
             SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
             try {
                 JSONArray a = new JSONArray();
@@ -320,9 +329,9 @@ public class NodeService extends Service implements SensorEventListener {
                 uploads++;
                 if (code == 200) {
                     synchronized (pending) { pending.subList(0, Math.min(rows.size(), pending.size())).clear(); }
-                    rowsSent += rows.size(); lastError = "";
-                } else lastError = "HTTP " + code;
-            } catch (Exception e) { lastError = String.valueOf(e); }
+                    rowsSent += rows.size(); lastError = ""; failed = false;
+                } else { lastError = "HTTP " + code; failed = true; }
+            } catch (Exception e) { lastError = String.valueOf(e); failed = true; }
         }
     }
 
