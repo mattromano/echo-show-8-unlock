@@ -23,7 +23,9 @@ import java.util.List;
  * Room loudness from the Echo's microphone, one row per second, sent to desk-sense on the Office Pi
  * (POST http://192.168.4.34:8768/remote every 10 s) in the same row layout as the Quake Node phone, with only the
  * mic columns filled:
- *   [epoch_s, null, null, 0, screen_on, null, null, mic_rms_db, mic_peak_db]
+ *   [epoch_s, null, null, 0, screen_on, null, null, mic_rms_db, mic_peak_db, null, null, null, null,
+ *    mic_low_db, mic_high_db]
+ * mic_low_db is the 40-250 Hz band (planes, traffic, hum), mic_high_db above 2 kHz (voices, clatter); see Bands.
  * Loudness is dBFS (0 = full scale, uncalibrated). Each 100 ms buffer is reduced to a sum of squares and a peak
  * right away; the audio itself is never stored or sent. While this holds the mic, Alexa's wake word may not work.
  */
@@ -57,10 +59,12 @@ final class NoiseLogger {
     private static void micLoop(Context ctx) {
         final int fs = 16000, chunk = fs / 10;
         PowerManager power = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+        boolean warned = false;
         while (true) {
             AudioRecord rec = null;
             try {
                 if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    if (!warned) { Log.w(TAG, "noise mic: RECORD_AUDIO not granted (adb shell pm grant com.kitchenhome android.permission.RECORD_AUDIO)"); warned = true; }
                     Thread.sleep(30_000); continue;
                 }
                 int min = AudioRecord.getMinBufferSize(fs, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -69,15 +73,18 @@ final class NoiseLogger {
                 if (rec.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("mic init");
                 rec.startRecording();
                 short[] buf = new short[chunk];
+                Bands bands = new Bands(fs);
                 long sec = -1; double ss = 0, pk = 0; int n = 0;
                 while (true) {
                     int got = rec.read(buf, 0, chunk);
                     if (got <= 0) throw new IllegalStateException("mic read " + got);
                     long s = System.currentTimeMillis() / 1000;
                     if (s != sec) {
-                        if (sec > 0 && n > 0) add(sec, Math.sqrt(ss / n), pk, power.isInteractive());
-                        sec = s; ss = 0; pk = 0; n = 0;
+                        if (sec > 0 && n > 0) add(sec, Math.sqrt(ss / n), pk, Math.sqrt(bands.lowSs / n),
+                                Math.sqrt(bands.highSs / n), power.isInteractive());
+                        sec = s; ss = 0; pk = 0; n = 0; bands.lowSs = 0; bands.highSs = 0;
                     }
+                    bands.add(buf, got);
                     for (int i = 0; i < got; i++) { double v = buf[i]; ss += v * v; if (Math.abs(v) > pk) pk = Math.abs(v); }
                     n += got;
                 }
@@ -92,9 +99,9 @@ final class NoiseLogger {
         }
     }
 
-    private static void add(long sec, double rms, double peak, boolean screen) {
+    private static void add(long sec, double rms, double peak, double low, double high, boolean screen) {
         Object n = JSONObject.NULL;
-        Object[] row = {sec, n, n, 0, screen ? 1 : 0, n, n, db(rms), db(peak)};
+        Object[] row = {sec, n, n, 0, screen ? 1 : 0, n, n, db(rms), db(peak), n, n, n, n, db(low), db(high)};
         synchronized (pending) {
             pending.add(row);
             if (pending.size() > 3600) pending.remove(0);
