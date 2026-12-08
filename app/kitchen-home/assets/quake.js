@@ -1,9 +1,13 @@
 /* Earthquake alert: a full-screen card from the Office Pi's desk seismograph (desk-sense /alert).
- * QuakeWatcher.java polls the Pi every 3 s and calls window.onQuakeAlert(alert) for a new alert (bringing
- * Kitchen Home to the front) or an update to the one on screen. The card stays until Close; closed alerts are
- * remembered natively and never come back.
- * Alert: {id, rev, kind: local|usgs, status: detected|confirmed|unconfirmed, time, est: {mmi, mmi_text, mag,
- *   assumed_km}, measured: {peak_mg, dur_s, snr}, usgs: {mag, place, dist_km, depth_km, time, cdi, felt}, trace}
+ * QuakeWatcher.java long-polls the Pi and calls window.onQuakeAlert(alert) for a new alert (bringing Kitchen Home
+ * to the front) or each update to the one on screen. The card stays until Close; closed alerts are remembered
+ * natively and never come back. A local alert fills in as evidence lands (a.stage): detected (Office Pi + Kitchen
+ * phone, within about a second of the shaking) -> stations (LAX fire / Playa del Rey seismometers moved, ~5 s)
+ * -> distance (from LAX's S-P timing) -> usgs (published, usually 1-3 min). withdrawn: the stations stayed still,
+ * so it wasn't a quake; the card says so and closes itself.
+ * Alert: {id, rev, kind: local|usgs, status: detected|confirmed|unconfirmed|withdrawn, stage, time, why,
+ *   est: {mmi, mmi_text, mag, assumed_km, dist_km, dist_from}, measured: {peak_mg, dur_s, snr},
+ *   stations: {dev: peak_mg}, usgs: {mag, place, dist_km, depth_km, time, cdi, felt}, trace}
  * Sound: a short three-tone alert when it first appears; quiet from 10 PM to 7 AM unless the shaking is
  * estimated at MMI IV+ or USGS says M4.0+.
  */
@@ -14,6 +18,8 @@ const quakeEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&
 let quakeShown = null;      // id on screen
 let quakeData = null;
 let quakeAgoTimer = null;
+let quakeHideTimer = null;
+const QSTATION = { 'lax-fire': 'LAX fire station', 'playa-del-rey': 'Playa del Rey' };
 
 function quakeChime(a) {
   const h = new Date().getHours();
@@ -62,16 +68,21 @@ function quakeTrace(a) {
 function renderQuake(a) {
   const el = $('#quake'), u = a.usgs || {}, est = a.est || {}, m = a.measured || {};
   el.className = 'quake ' + a.status;
-  const head = a.status === 'confirmed' ? 'Earthquake detected' :
+  const st = Object.entries(a.stations || {}).map(([d, v]) => `${QSTATION[d] || d} ${v.toFixed(1)} mg`).join(', ');
+  const head = a.status === 'withdrawn' ? 'Not an earthquake' :
     a.status === 'unconfirmed' ? 'Shaking detected' : 'Earthquake detected';
-  const sub = a.status === 'confirmed'
-    ? (u.mag != null ? `USGS: M${u.mag.toFixed(1)} · ${quakeEsc(u.place)}` : 'Confirmed by USGS')
-    : a.status === 'unconfirmed' ? 'USGS hasn’t reported a quake. Probably something at the desk.'
-      : 'Checking with USGS…';
+  const sub = a.status === 'withdrawn' ? quakeEsc(a.why || 'The seismic stations didn’t move.')
+    : a.status === 'confirmed'
+      ? (u.mag != null ? `USGS: M${u.mag.toFixed(2)} · ${quakeEsc(u.place)}` : 'Confirmed by USGS')
+      : a.status === 'unconfirmed' ? 'USGS hasn’t reported a quake. Probably something at the desk.'
+        : st ? `Seismic stations shaking too (${quakeEsc(st)}) · waiting for USGS…`
+          : a.kind === 'local' && a.agree && a.agree.fast ? 'Kitchen and Office sensors both shaking · checking seismic stations…'
+            : 'Checking with USGS…';
   const stats = [
     [qRoman(est.mmi), 'Est. intensity (MMI)', est.mmi_text || ''],
-    [est.mag != null ? 'M' + est.mag.toFixed(1) : '–', 'Est. magnitude',
-      est.assumed_km ? `if ~${Math.round(est.assumed_km)} km away` : 'from the desk + USGS distance'],
+    [est.mag != null ? 'M' + est.mag.toFixed(2) : '–', 'Est. magnitude',
+      est.dist_from === 's-p' ? `~${Math.round(est.dist_km)} km away (LAX timing)`
+        : est.assumed_km ? `if ~${Math.round(est.assumed_km)} km away` : 'from the desk + USGS distance'],
     [m.peak_mg != null ? m.peak_mg + ' mg' : '–', 'Peak shaking', m.dur_s ? `${m.dur_s} s long` : (m.snr ? `${m.snr}× background` : '')],
   ];
   if (u.mag != null) stats.push([u.dist_km + ' km', 'Distance', `${u.depth_km} km deep`]);
@@ -89,13 +100,16 @@ function renderQuake(a) {
 
 window.onQuakeAlert = (a) => {
   if (!a || !a.id) return;
+  if (quakeData && quakeData.id === a.id && (a.rev || 0) < (quakeData.rev || 0)) return;   // an older copy
   const fresh = quakeShown !== a.id;
   quakeShown = a.id; quakeData = a;
   hideSaver && hideSaver();
   closeSheets && closeSheets();
   $('#quake').classList.remove('hidden');
   renderQuake(a);
-  if (fresh) quakeChime(a);
+  if (fresh && a.status !== 'withdrawn') quakeChime(a);
+  clearTimeout(quakeHideTimer);
+  if (a.status === 'withdrawn') quakeHideTimer = setTimeout(() => $('#quake-close').click(), 20000);
   clearInterval(quakeAgoTimer);
   quakeAgoTimer = setInterval(() => { if (quakeData) $('#quake-when').textContent =
     new Date(quakeData.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ' · ' + quakeAgo(quakeData.time); }, 30000);
@@ -104,6 +118,6 @@ window.onQuakeAlert = (a) => {
 $('#quake-close').addEventListener('click', () => {
   if (quakeShown && window.Native && Native.dismissQuake) Native.dismissQuake(quakeShown);
   $('#quake').classList.add('hidden');
-  clearInterval(quakeAgoTimer);
+  clearInterval(quakeAgoTimer); clearTimeout(quakeHideTimer);
   quakeShown = null; quakeData = null;
 });

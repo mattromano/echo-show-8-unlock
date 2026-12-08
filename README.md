@@ -245,7 +245,9 @@ Galaxy S7 edge (Android 8).
   1-15 Hz like desk-sense. Every second it records `[epoch_s, peak_mg, rms_mg, samples, screen_on]` and posts it to
   `POST http://192.168.4.34:8768/remote` as `{"dev": "office-phone", "model": ..., "rows": [...]}` as soon as the
   second is complete (0.5.0: 300 ms after it ends, for its other-sensor values; it reaches desk-sense about 0.7 s after
-  the second ends, as fast as the Pi's own sensor; 0.4.0 and earlier posted every 10 s). Unsent rows are kept (up to an
+  the second ends, as fast as the Pi's own sensor; 0.4.0 and earlier posted every 10 s). 0.6.0 also posts each
+  quarter-second's peak as it ends (`"fast": [[start, peak_mg], ...]`, about 4 posts a second) for desk-sense's
+  quarter-second alert; a quarter not sent within 1 s is dropped, never retried. Unsent rows are kept (up to an
   hour) and go with the next post, retried every 2 s. It starts on boot and after an update.
 - **Other sensors (0.2.0).** Each row also carries `hpa, hpa_jump, mic_rms_db, mic_peak_db, lux, prox_cm, gyro_dps,
   batt_c` (null when a sensor is missing or the mic isn't allowed): mean pressure and the largest change within the
@@ -254,7 +256,11 @@ Galaxy S7 edge (Android 8).
   and battery temperature once a minute (rows where `epoch_s % 60 == 0`). desk-sense only uses the first columns, so
   these are logged for later. The app asks for the microphone on first open (or `adb shell pm grant com.quakenode
   android.permission.RECORD_AUDIO`).
-- **How desk-sense uses it.** A local quake alert on the Echo Shows needs both sensors to agree: the Sense HAT above
+- **How desk-sense uses it.** Since 0.6.0 the quick path: the Pi and the phone each at 4 mg or more in the same 1.5 s
+  (Pi in 2 quarter-seconds, phone in 1) raise the alert about 1 s after the shaking reaches home; Kitchen Home 0.11.0
+  long-polls desk-sense (`/alert?wait=25`), so the card is up within milliseconds and fills in as the seismic stations,
+  LAX distance and USGS arrive (or says "Not an earthquake" and closes if the stations stayed still). The slower
+  per-second path: the Sense HAT above
   its threshold for 3 s in a row (2 s for a sharp jolt) and the phone at 5 mg or more at the same time, with peaks within
   5x of each other (the desk-sense README has the numbers). A bump or someone moving one sensor can't raise the alert. If the phone has sent nothing for 60 s,
   the Sense HAT alerts alone.
