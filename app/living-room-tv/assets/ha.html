@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Screensaver, Home Assistant version (config "layout": "ha"): the Home dashboard's Tiles view as one screen over
+     the living sky (sky.js). Header: clock and the dashboard's badges. Cards: Home, Lights, Rain, Network, Devices,
+     LAX runways, Formula 1. States come from Native.ha(ids) -> onNative("ha", {id: {s, u, n, a}}), filtered on the
+     Java side (no GPS or tokens reach the page); weather and room temperatures reuse Native.load like dash.html.
+     Drifts a little every minute (burn-in). -->
+<style>
+  :root { --card: rgba(14,19,27,.72); --tile: rgba(255,255,255,.06); --line: rgba(255,255,255,.08); --text: #eef2f6; --muted: #8b98aa;
+          --ok: #81c995; --warn: #fdd663; --bad: #f28b82; --blue: #7fb6ff; --amber: #f0a028; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text); font-family: Roboto, "Noto Sans", sans-serif; overflow: hidden; }
+  .sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .shade { position: fixed; inset: 0; background: rgba(0,0,0,.22); }
+  #wrap { position: absolute; inset: 3.4vh 2.6vw; display: flex; flex-direction: column; gap: 2vh; transition: transform 4s ease; }
+  header { display: flex; align-items: flex-end; gap: 2vw; }
+  .clock { font-size: 10vh; font-weight: 200; letter-spacing: -.03em; line-height: .9; text-shadow: 0 .3vh 2vh rgba(0,0,0,.5); }
+  .clock small { font-size: 3.2vh; font-weight: 300; margin-left: .5vw; color: rgba(238,242,246,.75); }
+  .date { font-size: 2.6vh; font-weight: 300; color: rgba(238,242,246,.85); margin-bottom: .6vh; }
+  .badges { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6vw; max-width: 60vw; }
+  .badge { display: flex; align-items: baseline; gap: .5vw; background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: .7vh 1vw; font-size: 1.8vh; white-space: nowrap; }
+  .badge span { color: var(--muted); font-size: 1.5vh; }
+  .grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr 1fr; gap: 1.6vh 1.2vw; min-height: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 2vh; padding: 1.6vh 1.1vw; display: flex; flex-direction: column; gap: 1vh; min-height: 0; overflow: hidden; }
+  .card.wide { grid-column: span 2; }
+  .head { display: flex; align-items: center; gap: .6vw; font-size: 2.1vh; font-weight: 500; }
+  .head i { width: .9vh; height: .9vh; border-radius: 50%; background: var(--c, var(--blue)); }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .8vh .6vw; }
+  .wide .tiles { grid-template-columns: repeat(4, 1fr); }
+  .t { background: var(--tile); border-radius: 1.3vh; padding: .9vh .7vw; min-width: 0; }
+  .t span { display: block; font-size: 1.45vh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t b { display: block; font-size: 2.4vh; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .t b small { font-size: 1.5vh; color: var(--muted); font-weight: 400; margin-left: .2vw; }
+  .t.full { grid-column: 1 / -1; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .off { color: var(--muted); }
+  .wx { display: flex; align-items: center; gap: .9vw; }
+  .wx svg { width: 6vh; height: 6vh; }
+  .wx .tt { font-size: 4.6vh; font-weight: 300; line-height: 1; }
+  .wx .dd { font-size: 1.7vh; color: var(--muted); }
+  .light { display: grid; grid-template-columns: 1fr auto; gap: .3vh .6vw; align-items: center; background: var(--tile); border-radius: 1.3vh; padding: .9vh .8vw; }
+  .light b { font-size: 2.1vh; font-weight: 500; }
+  .light em { font-style: normal; font-size: 1.6vh; color: var(--muted); }
+  .light .bar { grid-column: 1 / -1; height: .7vh; background: rgba(255,255,255,.1); border-radius: 1vh; overflow: hidden; }
+  .light .bar i { display: block; height: 100%; background: #f6c75e; }
+  .dots { display: grid; grid-template-columns: 1fr 1fr; gap: .7vh .6vw; }
+  .dot { display: flex; align-items: center; gap: .5vw; font-size: 1.85vh; background: var(--tile); border-radius: 1.2vh; padding: .8vh .6vw; white-space: nowrap; overflow: hidden; }
+  .dot i { flex: none; width: 1vh; height: 1vh; border-radius: 50%; background: var(--ok); box-shadow: 0 0 .8vh var(--ok); }
+  .dot.down i { background: var(--bad); box-shadow: 0 0 .8vh var(--bad); } .dot.na i { background: #5f6368; box-shadow: none; }
+  .note { font-size: 1.7vh; color: var(--muted); }
+  .recent { display: grid; grid-template-columns: 1fr 1fr; gap: .5vh 1.2vw; overflow: hidden; }
+  .tk { display: grid; grid-template-columns: 5.4vw 1fr auto; gap: .6vw; align-items: baseline; font-size: 1.85vh; padding: .5vh 0; border-top: 1px solid var(--line); }
+  .tk b { font-weight: 500; white-space: nowrap; } .tk .w { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(238,242,246,.85); }
+  .tk .a { color: var(--muted); font-size: 1.6vh; font-variant-numeric: tabular-nums; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="sky" class="sky"></canvas>
+<div class="shade"></div>
+<div id="wrap">
+  <header><div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div><div class="badges" id="badges"></div></header>
+  <div class="grid">
+    <div class="card" style="--c:#7fb6ff"><div class="head"><i></i>Home</div><div class="wx" id="wx"></div><div class="tiles" id="home"></div></div>
+    <div class="card" style="--c:#f6c75e"><div class="head"><i></i>Lights</div><div id="lights" style="display:flex;flex-direction:column;gap:.8vh"></div></div>
+    <div class="card" style="--c:#4ea1ff"><div class="head"><i></i>Rain</div><div class="tiles" id="rain"></div></div>
+    <div class="card" style="--c:#81c995"><div class="head"><i></i>Network</div><div class="tiles" id="net"></div></div>
+    <div class="card" style="--c:#b48cff"><div class="head"><i></i>Devices</div><div class="dots" id="devices"></div><div class="note" id="updates"></div></div>
+    <div class="card wide" style="--c:#f0a028"><div class="head"><i></i>LAX runways</div><div class="tiles" id="lax"></div><div class="tiles" id="lax2"></div><div class="recent" id="recent"></div></div>
+    <div class="card" style="--c:#e5677a"><div class="head"><i></i>Formula 1</div><div class="tiles" id="f1"></div></div>
+  </div>
+</div>
+<script src="sky.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const IDS = ['weather.home', 'sensor.office_pressure', 'light.bedroom_bedroom', 'select.bedroom_bedroom_scene', 'light.office_office',
+  'select.office_office_scene', 'light.living_room_living_room', 'select.living_room_living_room_scene', 'media_player.living_room_tv',
+  'sensor.rain_el_segundo_season', 'sensor.rain_el_segundo_24h', 'sensor.rain_stevenson_ranch_season', 'sensor.rain_stevenson_ranch_percent_of_normal',
+  'sensor.rain_el_segundo_rate_15m', 'sensor.el_segundo_yard_lightning_counter', 'sensor.el_segundo_yard_lightning_distance', 'sensor.stevenson_ranch_lightning_counter',
+  'sensor.home_network_status', 'sensor.home_network_connected_clients', 'sensor.home_network_download_speed', 'sensor.home_network_upload_speed',
+  'sensor.eero_office_status', 'sensor.eero_family_room_status', 'sensor.home_network_data_this_week', 'sensor.home_network_connected_guest_clients',
+  'binary_sensor.4gigpi_wireless_connected', 'binary_sensor.8gigapi_wireless_connected', 'binary_sensor.amazon_04cc23ce8_wireless_connected',
+  'binary_sensor.linux_wireless_connected', 'binary_sensor.hue_bridge_wired_connected', 'binary_sensor.mattpc2_wired_connected',
+  'switch.echo_show_5_camera_armed', 'update.eero_office_firmware', 'update.eero_family_room_firmware',
+  'sensor.lax_flow', 'sensor.lax_movements_today', 'sensor.lax_go_arounds_today', 'sensor.lax_aircraft_tracked', 'sensor.lax_last_movement',
+  'sensor.f1_next_race', 'sensor.f1_last_race_results', 'binary_sensor.f1_race_week', 'sensor.f1_session_status', 'sensor.f1_track_status',
+  'sensor.f1_top_three_p1', 'sensor.f1_session_time_remaining', 'person.matt', 'sensor.sun_next_setting', 'sensor.sun_next_rising'];
+const ICONS = {
+  sun: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="12" fill="#f7c56b"/><g stroke="#f7c56b" stroke-width="4" stroke-linecap="round"><path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.6 13.6l5.7 5.7M44.7 44.7l5.7 5.7M13.6 50.4l5.7-5.7M44.7 19.3l5.7-5.7"/></g></svg>',
+  moon: '<svg viewBox="0 0 64 64"><path d="M40 10a22 22 0 1 0 14 34A20 20 0 0 1 40 10z" fill="#c9d3e3"/></svg>',
+  partly: '<svg viewBox="0 0 64 64"><circle cx="24" cy="24" r="10" fill="#f7c56b"/><path d="M22 52h26a10 10 0 0 0 0-20 14 14 0 0 0-26 4 8 8 0 0 0 0 16z" fill="#c9d3e3"/></svg>',
+  cloud: '<svg viewBox="0 0 64 64"><path d="M18 50h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#aab6c8"/></svg>',
+  rain: '<svg viewBox="0 0 64 64"><path d="M18 40h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#aab6c8"/><g stroke="#7fb6ff" stroke-width="4" stroke-linecap="round"><path d="M22 48l-3 8M34 48l-3 8M46 48l-3 8"/></g></svg>',
+};
+const wxIcon = (c, day) => c === 0 || c === 1 ? (day ? 'sun' : 'moon') : c === 2 ? 'partly' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95 ? 'rain' : 'cloud';
+const WMO = (c) => ({ 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Fog' })[c] || (c >= 95 ? 'Thunderstorm' : c >= 80 ? 'Showers' : c >= 71 ? 'Snow' : c >= 61 ? 'Rain' : c >= 51 ? 'Drizzle' : '');
+
+let S = {}, temps = [];
+const st = (id) => S[id] || null;
+const val = (id) => { const e = st(id); return !e || e.s === 'unavailable' || e.s === 'unknown' ? null : e.s; };
+const num = (id, d = 1) => { const v = parseFloat(val(id)); return isNaN(v) ? null : +v.toFixed(d); };
+const unit = (id) => (st(id) || {}).u || '';
+const tile = (label, v, u = '', cls = '', full = false) => `<div class="t${full ? ' full' : ''}"><span>${esc(label)}</span><b class="${cls}">${v == null ? '<span class="off" style="font-size:2vh">—</span>' : esc(v)}${u && v != null ? `<small>${esc(u)}</small>` : ''}</b></div>`;
+const time = (iso) => iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null;
+const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+
+function clock() {
+  const d = new Date(), t = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).split(' ');
+  $('clock').innerHTML = `${t[0]}<small>${t[1] || ''}</small>`;
+  $('date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+function render() {
+  const w = (st('weather.home') || {}).a || {};
+  const away = val('person.matt');
+  const f1 = st('binary_sensor.f1_race_week'), days = f1 && f1.a.days_until_next_race;
+  const badges = [
+    ['You', away == null ? null : away === 'home' ? 'Home' : 'Away'],
+    ['Outside', w.temperature != null ? Math.round(w.temperature) + '°' : null],
+    ['Sunrise', time(val('sensor.sun_next_rising'))], ['Sunset', time(val('sensor.sun_next_setting'))],
+    ['Internet', cap(val('sensor.home_network_status'))], ['Online', val('sensor.home_network_connected_clients')],
+    ['Rain 24h', num('sensor.rain_el_segundo_24h', 2) != null ? num('sensor.rain_el_segundo_24h', 2) + ' in' : null],
+    ['LAX today', val('sensor.lax_movements_today')], ['Next F1', days != null ? `${days} days` : null],
+  ];
+  $('badges').innerHTML = badges.filter((b) => b[1] != null).map(([k, v]) => `<div class="badge"><span>${esc(k)}</span>${esc(v)}</div>`).join('');
+
+  const rooms = temps.map((r) => tile(r.room, r.temp_f.toFixed(1) + '°', r.humidity != null ? Math.round(r.humidity) + '%' : ''));
+  $('home').innerHTML = rooms.join('') + tile('Office pressure', num('sensor.office_pressure', 2), 'inHg');
+
+  $('lights').innerHTML = [['Living room', 'living_room_living_room'], ['Office', 'office_office'], ['Bedroom', 'bedroom_bedroom']].map(([n, k]) => {
+    const l = st('light.' + k), on = l && l.s === 'on', bri = on ? Math.max(1, Math.round((l.a.brightness || 0) / 2.55)) : 0;
+    const scene = val('select.' + k + '_scene');
+    return `<div class="light"><b class="${on ? '' : 'off'}">${n}</b><em>${!l || l.s === 'unavailable' ? 'unreachable' : on ? bri + '%' : 'off'}${scene ? ' · ' + esc(scene) : ''}</em>`
+      + `<div class="bar"><i style="width:${bri}%"></i></div></div>`;
+  }).join('') + (val('media_player.living_room_tv') ? `<div class="note">Living room TV: ${esc(val('media_player.living_room_tv'))}</div>` : '');
+
+  const rate = num('sensor.rain_el_segundo_rate_15m', 2);
+  $('rain').innerHTML = tile('El Segundo season', num('sensor.rain_el_segundo_season', 2), 'in') + tile('Last 24 h', num('sensor.rain_el_segundo_24h', 2), 'in')
+    + tile('Raining now', rate ? rate : rate === 0 ? 'No' : null, rate ? 'in/h' : '', rate ? 'warn' : '')
+    + tile('Stevenson season', num('sensor.rain_stevenson_ranch_season', 2), 'in') + tile('Stevenson vs normal', num('sensor.rain_stevenson_ranch_percent_of_normal', 0), '%')
+    + tile('Lightning (El Segundo)', num('sensor.el_segundo_yard_lightning_counter', 0), '', num('sensor.el_segundo_yard_lightning_counter', 0) ? 'warn' : '')
+    + (num('sensor.el_segundo_yard_lightning_distance', 0) != null ? tile('Nearest strike', num('sensor.el_segundo_yard_lightning_distance', 0), 'mi', 'warn') : '');
+
+  const inet = val('sensor.home_network_status'), mbps = (id) => { const v = num(id, 0); return v == null ? null : v >= 1000 ? (v / 1000).toFixed(1) : v; };
+  const mu = (id) => (num(id, 0) || 0) >= 1000 ? 'Gbit/s' : 'Mbit/s';
+  const eero = (id) => { const v = val(id); return [v ? cap(v === 'green' ? 'ok' : v) : null, v === 'green' ? 'ok' : v ? 'warn' : '']; };
+  $('net').innerHTML = tile('Internet', cap(inet), '', inet === 'connected' ? 'ok' : inet ? 'bad' : '')
+    + tile('Devices online', parseInt(val('sensor.home_network_connected_clients')) || null)
+    + tile('Download', mbps('sensor.home_network_download_speed'), mu('sensor.home_network_download_speed'))
+    + tile('Upload', mbps('sensor.home_network_upload_speed'), mu('sensor.home_network_upload_speed'))
+    + tile('Office eero', ...eero('sensor.eero_office_status').slice(0, 1), '', eero('sensor.eero_office_status')[1])
+    + tile('Family Room eero', eero('sensor.eero_family_room_status')[0], '', eero('sensor.eero_family_room_status')[1])
+    + tile('Data this week', num('sensor.home_network_data_this_week', 1), unit('sensor.home_network_data_this_week'))
+    + tile('Guests', parseInt(val('sensor.home_network_connected_guest_clients')) || 0);
+
+  const dev = [['Office Pi', '4gigpi_wireless'], ['Bedroom Pi', '8gigapi_wireless'], ['Echo Show 5', 'amazon_04cc23ce8_wireless'], ['Echo Show 8', 'linux_wireless'],
+    ['Hue Bridge', 'hue_bridge_wired'], ['PC', 'mattpc2_wired']];
+  const cam = val('switch.echo_show_5_camera_armed');
+  $('devices').innerHTML = dev.map(([n, k]) => { const v = val('binary_sensor.' + k + '_connected'); return `<div class="dot ${v === 'on' ? '' : v === 'off' ? 'down' : 'na'}"><i></i>${n}</div>`; }).join('')
+    + `<div class="dot ${cam === 'on' ? '' : cam === 'off' ? 'down' : 'na'}"><i></i>Echo cam ${cam === 'on' ? 'armed' : cam === 'off' ? 'off' : '—'}</div>`;
+  const ups = ['update.eero_office_firmware', 'update.eero_family_room_firmware'].filter((id) => val(id) === 'on');
+  $('updates').textContent = ups.length ? `${ups.length} eero firmware update${ups.length > 1 ? 's' : ''} waiting` : '';
+
+  const ga = st('sensor.lax_go_arounds_today'), typ = ga && ga.a.typical;
+  $('lax').innerHTML = tile('Flow', val('sensor.lax_flow')) + tile('Movements today', parseInt(val('sensor.lax_movements_today')) || null)
+    + tile('Go-arounds today', parseInt(val('sensor.lax_go_arounds_today')), typ ? `typ. ${typ.perDay.toFixed(1)}/day` : '')
+    + tile('Aircraft nearby', parseInt(val('sensor.lax_aircraft_tracked')) || null);
+  $('lax2').innerHTML = tile('Latest', val('sensor.lax_last_movement'), '', '', true);
+
+  const nr = st('sensor.f1_next_race'), last = st('sensor.f1_last_race_results'), sess = val('sensor.f1_session_status');
+  const live = sess && !['finished', 'finalised', 'ended'].includes(sess);
+  $('f1').innerHTML = (live
+    ? tile('Session', cap(sess), '', 'warn') + tile('Track', val('sensor.f1_track_status'), '', val('sensor.f1_track_status') === 'CLEAR' ? 'ok' : 'warn')
+      + tile('P1', val('sensor.f1_top_three_p1')) + tile('Time left', val('sensor.f1_session_time_remaining'))
+    : '')
+    + tile('Next race', nr && nr.a.race_name ? nr.a.race_name.replace(' Grand Prix', ' GP') : null, '', '', true)
+    + tile('Starts', nr && val('sensor.f1_next_race') ? new Date(val('sensor.f1_next_race')).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null, days != null ? `in ${days} d` : '')
+    + tile('Race week', f1 ? (f1.s === 'on' ? 'Yes' : 'No') : null, '', f1 && f1.s === 'on' ? 'warn' : '')
+    + tile('Last winner', val('sensor.f1_last_race_results'), '', '', true)
+    + (last && last.a.race_name ? `<div class="note t full" style="background:none;padding:0">${esc(last.a.race_name)}</div>` : '');
+}
+
+window.onNative = (kind, d) => {
+  if (kind === 'ha' && d) { S = d; render(); }
+  if (kind === 'lax' && d) {
+    const fl = (m) => m.flightIata ? m.flightIata.replace(/^([A-Z0-9]{2})(\d)/, '$1 $2') : (m.callsign || m.reg || '');
+    const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'now' : m < 60 ? m + 'm' : Math.round(m / 60) + 'h'; };
+    $('recent').innerHTML = (d.live || []).concat(d.recent || []).filter((m, i, a) => a.findIndex((x) => x.hex === m.hex) === i).slice(0, 8).map((m) => {
+      const o = (m.route || {}).other;
+      return `<div class="tk"><b>${esc(fl(m))}</b><span class="w">${o ? esc(o.municipality || o.name) + ' · ' : ''}${esc(m.typeName || m.type || '')} · ${esc(m.runway)}</span><span class="a">${ago(m.start)}</span></div>`;
+    }).join('');
+  }
+  if (kind === 'temps' && d) { temps = d; render(); }
+  if (kind === 'weather' && d && d.current) {
+    Sky.weather(d);
+    const c = d.current, dd = d.daily;
+    $('wx').innerHTML = `${ICONS[wxIcon(c.weather_code, c.is_day)]}<div><div class="tt">${Math.round(c.temperature_2m)}°</div>`
+      + `<div class="dd">${WMO(c.weather_code)} · H ${Math.round(dd.temperature_2m_max[0])}° L ${Math.round(dd.temperature_2m_min[0])}°</div></div>`;
+  }
+};
+clock(); setInterval(clock, 1000);
+Sky.start($('sky'));
+const askHa = () => Native.ha(JSON.stringify(IDS));
+askHa(); setInterval(askHa, 30000);
+Native.load('temps'); setInterval(() => Native.load('temps'), 60000);
+Native.load('lax'); setInterval(() => Native.load('lax'), 10000);
+Native.load('weather'); setInterval(() => Native.load('weather'), 15 * 60000);
+let k = 0;
+setInterval(() => { k++; $('wrap').style.transform = `translate(${Math.round(Math.sin(k) * 12)}px, ${Math.round(Math.cos(k * 1.3) * 8)}px)`; }, 60000);
+</script>
+</body>
+</html>

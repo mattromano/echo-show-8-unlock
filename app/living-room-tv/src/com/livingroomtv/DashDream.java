@@ -29,7 +29,8 @@ public class DashDream extends DreamService {
         web.setBackgroundColor(0xFF000000);
         web.getSettings().setJavaScriptEnabled(true);
         web.addJavascriptInterface(new Bridge(), "Native");
-        web.loadUrl("file:///android_asset/dash.html");
+        // config "layout": "home" (Kitchen Home look, default) or "ha" (the Home Assistant Home dashboard's tiles)
+        web.loadUrl("file:///android_asset/" + ("ha".equals(Config.str(this, "layout", "home")) ? "ha.html" : "dash.html"));
         setContentView(web);
     }
 
@@ -45,6 +46,15 @@ public class DashDream extends DreamService {
     }
 
     final class Bridge {
+        /** Home Assistant states for the given entity ids (JSON array), answered as onNative("ha", {...}). */
+        @JavascriptInterface public void ha(final String idsJson) {
+            new Thread(() -> {
+                String out;
+                try { out = Data.ha(DashDream.this, new org.json.JSONArray(idsJson)); } catch (Exception e) { out = "null"; }
+                reply("ha", out);
+            }).start();
+        }
+
         @JavascriptInterface public void load(final String kind) {
             new Thread(() -> {
                 String out;

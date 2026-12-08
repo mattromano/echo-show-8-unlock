@@ -310,6 +310,12 @@ Galaxy S7 edge (Android 8).
   flow, a live card while a departure is rolling or climbing out, special aircraft (rare types, VIP, military), the
   latest takeoffs with airline logos, and today's top airlines. It drifts a little every minute. Alerts and
   notifications draw over it.
+- **Screensaver, Home Assistant version** (config `"layout": "ha"`): the Home dashboard's Tiles view as one screen
+  over the same living sky: clock and the dashboard's badges (home/away, outside, sunrise/sunset, internet, devices
+  online, rain, LAX today, next F1), then Home (weather, room temperatures, office pressure), Lights (brightness and
+  scene per room), Rain, Network, Devices (online dots, eero updates), LAX runways (with the latest takeoffs) and
+  Formula 1 (live session tiles during a race). `Native.ha(ids)` reads Home Assistant on the Java side and passes
+  only states, units and a short list of safe attributes to the page (no GPS from `person.*`, no token).
 - **Room temperatures** (`Data.temps`, config `"sensors"`, Kitchen Home's format): `"192.168.4.34"` is a Pi serving
   `:8765/reading` (Office, Bedroom by default); `"ha:living_room=+1.4"` reads Home Assistant's
   `sensor.living_room_temperature`/`_humidity`, which needs `"ha_url"` and `"ha_token"` in the TV's config.json.

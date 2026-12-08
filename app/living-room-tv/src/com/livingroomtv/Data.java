@@ -107,6 +107,32 @@ final class Data {
         return res.put("special", special).toString();
     }
 
+    /** Attributes the HA layout may see; everything else (GPS on person.*, media ids, tokens) stays on the TV. */
+    private static final java.util.Set<String> HA_ATTRS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "brightness", "temperature", "humidity", "race_name", "next_race_name", "days_until_next_race", "round",
+            "circuit_name", "installed_version", "latest_version", "today", "typical", "cloud_coverage"));
+
+    /** {entity_id: {s: state, u: unit, n: friendly name, a: {whitelisted attributes}}} for the ids asked for. */
+    static String ha(Context c, JSONArray ids) throws Exception {
+        JSONObject cfg = Config.get(c);
+        String url = cfg.optString("ha_url", ""), tok = cfg.optString("ha_token", "");
+        if (url.isEmpty() || tok.isEmpty()) return "null";
+        java.util.Set<String> want = new java.util.HashSet<>();
+        for (int i = 0; i < ids.length(); i++) want.add(ids.optString(i));
+        JSONArray all = new JSONArray(Net.request("GET", url + "/api/states", null, 8000, tok));
+        JSONObject out = new JSONObject();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject e = all.getJSONObject(i);
+            String id = e.optString("entity_id");
+            if (!want.contains(id)) continue;
+            JSONObject a = e.optJSONObject("attributes"), keep = new JSONObject();
+            for (java.util.Iterator<String> it = a.keys(); it.hasNext(); ) { String k = it.next(); if (HA_ATTRS.contains(k)) keep.put(k, a.get(k)); }
+            out.put(id, new JSONObject().put("s", e.optString("state")).put("u", a.optString("unit_of_measurement", ""))
+                    .put("n", a.optString("friendly_name", id)).put("a", keep));
+        }
+        return out.toString();
+    }
+
     /** [{name, color, ics}] for each feed in config "calendars"; a feed that fails is left out. */
     static String calendar(Context c) {
         JSONArray feeds = Config.get(c).optJSONArray("calendars"), out = new JSONArray();
