@@ -6,5 +6,8 @@
   "rooms": ["Living room", "Office", "Bedroom"],
   "desk_url": "http://192.168.4.34:8768",
   "port": 8771,
-  "home_key": 313
+  "home_key": 313,
+  "sensors": ["192.168.4.34", "192.168.4.98"],
+  "quote_url": "http://192.168.4.34:8767",
+  "lax_url": "http://192.168.4.98:8771"
 }

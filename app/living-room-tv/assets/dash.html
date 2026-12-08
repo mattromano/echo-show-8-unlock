@@ -3,82 +3,192 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Screensaver dashboard (DashDream.java). Data comes from Native.load(kind) -> window.onNative(kind, json).
-     Dim on black, and the whole layout drifts a little every minute so nothing burns in. -->
+<!-- Screensaver dashboard (DashDream.java), laid out like Kitchen Home on the Echo Show 8 without the app tiles or
+     media: photo background, clock, quote of the day, weather with room temperatures, the lights, and LAX south-runway
+     takeoffs (a live card while one is rolling or climbing out, and the last few). Data comes from
+     Native.load(kind) -> window.onNative(kind, json). The layout drifts a little every minute (burn-in). -->
 <style>
-  html, body { margin: 0; height: 100%; background: #000; color: #e8eaed; font-family: sans-serif; overflow: hidden; }
-  #wrap { position: absolute; inset: 6vh 6vw; display: grid; grid-template-columns: 1.3fr 1fr; gap: 4vw;
-          transition: transform 4s ease; opacity: .82; }
-  .time { font-size: 15vh; font-weight: 300; letter-spacing: -.02em; line-height: 1; }
-  .date { font-size: 3.6vh; color: #9aa0a6; margin-top: 1.5vh; }
-  .wx { display: flex; align-items: baseline; gap: 2vw; margin-top: 6vh; }
-  .wx .t { font-size: 9vh; font-weight: 300; }
-  .wx .d { font-size: 3vh; color: #bdc1c6; }
-  .card { background: rgba(255,255,255,.05); border-radius: 2vh; padding: 2.4vh 2vw; margin-bottom: 2.4vh; }
-  .card h2 { margin: 0 0 1.4vh; font-size: 2.2vh; font-weight: 500; color: #9aa0a6; text-transform: uppercase; letter-spacing: .12em; }
-  .room { display: flex; justify-content: space-between; align-items: center; font-size: 3vh; padding: .7vh 0; }
-  .bar { width: 12vw; height: .8vh; background: rgba(255,255,255,.1); border-radius: 1vh; overflow: hidden; }
+  :root { --card: rgba(14,19,27,.72); --card-2: rgba(29,38,51,.85); --line: rgba(255,255,255,.08); --text: #eef2f6; --muted: #8b98aa; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text); font-family: Roboto, "Noto Sans", sans-serif; overflow: hidden; }
+  .bg { position: fixed; inset: 0; background: #000; }
+  .bg div { position: absolute; inset: -3%; background-size: cover; background-position: center; opacity: 0; transition: opacity 3s ease; }
+  .bg div.show { opacity: 1; animation: kb 90s ease-in-out forwards; }
+  @keyframes kb { from { transform: scale(1); } to { transform: scale(1.06) translate(-1%, -1%); } }
+  .shade { position: fixed; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.55), rgba(0,0,0,.25) 55%, rgba(0,0,0,.45)), rgba(0,0,0,.18); }
+  #wrap { position: absolute; inset: 4.5vh 3.5vw; display: grid; grid-template-columns: 1fr 1fr; gap: 3vw; transition: transform 4s ease; }
+  .col { display: flex; flex-direction: column; gap: 2.4vh; min-height: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 2.2vh; padding: 2.4vh 1.8vw; }
+  .label { font-size: 1.9vh; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 1.2vh; }
+  .clock { font-size: 17vh; font-weight: 200; letter-spacing: -.03em; line-height: .95; text-shadow: 0 .3vh 2.5vh rgba(0,0,0,.6); }
+  .clock small { font-size: 4.6vh; font-weight: 300; letter-spacing: 0; margin-left: .8vw; color: rgba(238,242,246,.75); }
+  .date { font-size: 3.6vh; font-weight: 300; color: rgba(238,242,246,.85); margin-top: 1vh; text-shadow: 0 .2vh 1.5vh rgba(0,0,0,.6); }
+  .quote { font-size: 2.6vh; font-style: italic; font-weight: 300; line-height: 1.45; color: rgba(238,242,246,.92);
+           display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 .2vh 1.2vh rgba(0,0,0,.7); }
+  .quote-by { font-size: 1.9vh; color: rgba(238,242,246,.7); margin-top: .8vh; }
+  .wx-now { display: grid; grid-template-columns: 9vh 1fr auto; gap: 1.6vw; align-items: center; }
+  .wx-now svg { width: 9vh; height: 9vh; display: block; }
+  .wx-t { font-size: 8vh; font-weight: 300; line-height: 1; }
+  .wx-t span { color: var(--muted); }
+  .wx-d { font-size: 2.3vh; color: var(--muted); margin-top: .5vh; }
+  .wx-m { text-align: right; font-size: 2.2vh; line-height: 1.6; }
+  .wx-days { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); margin-top: 2vh; padding-top: 1.6vh; text-align: center; font-size: 2vh; }
+  .wx-days .d { color: var(--muted); }
+  .wx-days svg { width: 4.4vh; height: 4.4vh; display: block; margin: .6vh auto .3vh; }
+  .wx-days .lo { color: var(--muted); margin-left: .4vw; }
+  .indoor { display: flex; gap: .6vw; border-top: 1px solid var(--line); margin-top: 1.8vh; padding-top: 1.6vh; }
+  .it { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: .5vw; padding: 1vh .8vw; border-radius: 99px; background: var(--card-2); font-size: 2vh; white-space: nowrap; }
+  .it b { font-size: 2.8vh; font-weight: 400; }
+  .it .h { color: #7fb6ff; font-size: 1.6vh; }
+  .it.stale { opacity: .45; }
+  .row { display: flex; justify-content: space-between; align-items: center; font-size: 2.6vh; padding: .6vh 0; }
+  .bar { width: 11vw; height: .9vh; background: rgba(255,255,255,.1); border-radius: 1vh; overflow: hidden; }
   .bar i { display: block; height: 100%; background: #f6c75e; }
-  .off { color: #5f6368; }
-  .q { font-size: 3vh; line-height: 1.35; }
-  .q small { display: block; font-size: 2.2vh; color: #9aa0a6; }
-  .ok { color: #81c995; } .warn { color: #fdd663; }
+  .off { color: var(--muted); }
+  .tk { display: grid; grid-template-columns: 7vw 1fr auto; gap: 1vw; align-items: baseline; font-size: 2.3vh; padding: .6vh 0; border-top: 1px solid var(--line); }
+  .tk:first-of-type { border-top: 0; }
+  .tk b { font-weight: 500; }
+  .tk .w { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tk .a { color: var(--muted); font-size: 1.9vh; font-variant-numeric: tabular-nums; }
+  .grow { flex: 1; }
+  /* live takeoff card, like Kitchen Home's: covers the bottom of the left column */
+  .lax { border-left: .6vw solid #f0a028; display: flex; flex-direction: column; gap: 1.3vh; }
+  .lax-head { display: flex; align-items: center; gap: 1.2vw; }
+  .lax-logo { width: 15vh; height: 5.6vh; object-fit: contain; background: #fff; border-radius: 1vh; padding: .5vh .8vw; }
+  .lax-logo-t { display: grid; place-items: center; background: var(--card-2); color: var(--text); font-weight: 600; font-size: 2.4vh; }
+  .lax-id b { display: block; font-size: 4.6vh; font-weight: 600; line-height: 1; }
+  .lax-id span { font-size: 2vh; color: var(--muted); }
+  .lax-rw { font-size: 2.6vh; font-weight: 500; color: #f0a028; }
+  .lax-rw span { color: var(--muted); font-weight: 400; font-size: 2vh; margin-left: .5vw; }
+  .lax-route { font-size: 2.6vh; } .lax-route b { font-weight: 600; }
+  .lax-type { font-size: 2vh; color: var(--muted); }
+  .lax-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8vw; }
+  .lax-stat { background: rgba(255,255,255,.05); border-radius: 1.2vh; padding: .8vh .8vw; }
+  .lax-stat span { display: block; font-size: 1.6vh; color: var(--muted); }
+  .lax-stat b { font-size: 2.8vh; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .lax-stat small { font-size: 1.6vh; color: var(--muted); font-weight: 400; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
+<div class="bg" id="bg"><div></div><div></div></div>
+<div class="shade"></div>
 <div id="wrap">
-  <div>
-    <div class="time" id="time">--:--</div>
-    <div class="date" id="date"></div>
-    <div class="wx"><div class="t" id="wxt"></div><div class="d" id="wxd"></div></div>
+  <div class="col">
+    <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
+    <div id="quote" class="hidden"><div class="quote" id="q-text"></div><div class="quote-by" id="q-by"></div></div>
+    <div class="grow"></div>
+    <div class="card lax hidden" id="lax"></div>
   </div>
-  <div>
-    <div class="card"><h2>Lights</h2><div id="rooms"><div class="off">…</div></div></div>
-    <div class="card"><h2>Seismograph</h2><div class="q" id="seis">…</div></div>
-    <div class="card"><h2>Latest quake</h2><div class="q" id="quake">…</div></div>
+  <div class="col">
+    <div class="card">
+      <div class="wx-now"><div id="wx-i"></div><div><div class="wx-t"><span id="wx-t" style="color:inherit">--</span><span>°</span></div><div class="wx-d" id="wx-d">Loading weather…</div></div>
+        <div class="wx-m"><div id="wx-hl"></div><div id="wx-f"></div><div class="off">El Segundo</div></div></div>
+      <div class="wx-days" id="wx-days"></div>
+      <div class="indoor hidden" id="indoor"></div>
+    </div>
+    <div class="card"><div class="label">Lights</div><div id="rooms"><div class="off">…</div></div></div>
+    <div class="card" id="takeoffs-card"><div class="label">LAX south runway takeoffs</div><div id="takeoffs"><div class="off">…</div></div></div>
   </div>
 </div>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const WMO = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy', 45: 'Fog', 48: 'Fog', 51: 'Drizzle', 53: 'Drizzle',
-  55: 'Drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 71: 'Snow', 80: 'Showers', 81: 'Showers', 82: 'Heavy showers',
-  95: 'Thunderstorm', 96: 'Thunderstorm', 99: 'Thunderstorm' };
-const ago = (t) => { const s = Date.now() / 1000 - t; return s < 3600 ? Math.round(s / 60) + ' min ago'
-  : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago'; };
+const ICONS = {
+  sun: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="12" fill="#f7c56b"/><g stroke="#f7c56b" stroke-width="4" stroke-linecap="round"><path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.6 13.6l5.7 5.7M44.7 44.7l5.7 5.7M13.6 50.4l5.7-5.7M44.7 19.3l5.7-5.7"/></g></svg>',
+  moon: '<svg viewBox="0 0 64 64"><path d="M40 10a22 22 0 1 0 14 34A20 20 0 0 1 40 10z" fill="#c9d3e3"/></svg>',
+  partly: '<svg viewBox="0 0 64 64"><circle cx="24" cy="24" r="10" fill="#f7c56b"/><g stroke="#f7c56b" stroke-width="3.5" stroke-linecap="round"><path d="M24 4v6M4 24h6M9.9 9.9l4.2 4.2M38.1 9.9l-4.2 4.2"/></g><path d="M22 52h26a10 10 0 0 0 0-20 14 14 0 0 0-26 4 8 8 0 0 0 0 16z" fill="#c9d3e3"/></svg>',
+  cloud: '<svg viewBox="0 0 64 64"><path d="M18 50h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#aab6c8"/></svg>',
+  fog: '<svg viewBox="0 0 64 64"><path d="M18 36h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#8b98aa"/><g stroke="#aab6c8" stroke-width="4" stroke-linecap="round"><path d="M12 46h40M18 55h28"/></g></svg>',
+  rain: '<svg viewBox="0 0 64 64"><path d="M18 40h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#aab6c8"/><g stroke="#7fb6ff" stroke-width="4" stroke-linecap="round"><path d="M22 48l-3 8M34 48l-3 8M46 48l-3 8"/></g></svg>',
+  snow: '<svg viewBox="0 0 64 64"><path d="M18 40h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#aab6c8"/><g fill="#eef2f6"><circle cx="22" cy="52" r="3"/><circle cx="33" cy="56" r="3"/><circle cx="44" cy="52" r="3"/></g></svg>',
+  storm: '<svg viewBox="0 0 64 64"><path d="M18 38h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#8b98aa"/><path d="M34 40l-8 12h8l-4 10 12-15h-8l4-7z" fill="#f7c56b"/></svg>',
+};
+function wmo(c, day = 1) {
+  if (c === 0) return ['Clear', day ? 'sun' : 'moon']; if (c === 1) return ['Mostly clear', day ? 'sun' : 'moon'];
+  if (c === 2) return ['Partly cloudy', 'partly']; if (c === 3) return ['Overcast', 'cloud'];
+  if (c === 45 || c === 48) return ['Fog', 'fog']; if (c >= 51 && c <= 57) return ['Drizzle', 'rain'];
+  if (c >= 61 && c <= 67) return ['Rain', 'rain']; if (c >= 71 && c <= 77) return ['Snow', 'snow'];
+  if (c >= 80 && c <= 82) return ['Showers', 'rain']; if (c === 85 || c === 86) return ['Snow showers', 'snow'];
+  if (c >= 95) return ['Thunderstorm', 'storm']; return ['—', 'cloud'];
+}
+const flight = (m) => m.flightIata ? m.flightIata.replace(/^([A-Z0-9]{2})(\d)/, '$1 $2') : (m.callsign || m.reg || String(m.hex || '').toUpperCase());
 
 function clock() {
   const d = new Date();
-  $('time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  $('date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  const t = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).split(' ');
+  $('clock').innerHTML = `${t[0]}<small>${t[1] || ''}</small>`;
+  $('date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+let photos = [], pi = 0, layer = 0;
+function nextPhoto() {
+  if (!photos.length) return;
+  const url = photos[pi++ % photos.length].url, img = new Image();
+  img.onload = () => {
+    const ls = $('bg').children, a = ls[layer], b = ls[1 - layer];
+    b.style.backgroundImage = `url("${url}")`; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); a.classList.remove('show');
+    layer = 1 - layer;
+  };
+  img.src = url;
+}
+
+function laxCard(m) {
+  const el = $('lax');
+  if (!m) { el.classList.add('hidden'); return; }
+  const iata = (m.airline || {}).iata, l = m.last || {}, o = (m.route || {}).other;
+  const logo = iata ? `<img class="lax-logo" src="https://pics.avs.io/320/128/${esc(iata)}.png" onerror="this.outerHTML='<div class=&quot;lax-logo lax-logo-t&quot;>${esc((m.airline || {}).icao || '')}</div>'">`
+    : `<div class="lax-logo lax-logo-t">${esc((m.callsign || '').slice(0, 3) || '✈')}</div>`;
+  const route = o ? `${m.routeUsual ? 'usually ' : ''}to <b>${esc(o.municipality || o.name || o.iata_code)}</b> (${esc(o.iata_code || o.icao_code)})${m.miles ? ` · ${m.miles.toLocaleString()} mi` : ''}` : '';
+  const stat = (k, v) => `<div class="lax-stat"><span>${k}</span><b>${v}</b></div>`;
+  el.innerHTML = `<div class="lax-head">${logo}<div class="lax-id"><b>${esc(flight(m))}</b><span>${esc((m.airline || {}).name || (m.aircraft || {}).registered_owner || 'Private / unlisted operator')}</span></div></div>
+    <div class="lax-rw">Taking off · Runway ${esc(m.runway)}<span>heading west over the ocean</span></div>
+    ${route ? `<div class="lax-route">${route}</div>` : ''}
+    <div class="lax-type">${esc([m.typeName || m.type, m.reg].filter(Boolean).join(' · '))}</div>
+    <div class="lax-stats">${stat('Altitude', l.alt === 0 ? 'runway' : l.alt != null ? `${Number(l.alt).toLocaleString()}<small> ft</small>` : '–')}
+      ${stat('Speed', l.gs ? `${Math.round(l.gs * 1.15078)}<small> mph</small>` : '–')}
+      ${stat('Climbing', l.rate == null ? '–' : `${Math.abs(l.rate).toLocaleString()}<small> ft/min</small>`)}</div>`;
+  el.classList.remove('hidden');
 }
 
 window.onNative = (kind, d) => {
-  if (kind === 'rooms' && d) {
-    $('rooms').innerHTML = d.map((r) => `<div class="room ${r.on ? '' : 'off'}"><span>${esc(r.name)}</span>`
-      + (r.on ? `<div class="bar"><i style="width:${Math.max(4, r.bri)}%"></i></div>` : `<span>${r.reachable === false ? 'unreachable' : 'off'}</span>`)
-      + '</div>').join('');
-  }
+  if (kind === 'photos' && d && d.length) { const first = !photos.length; photos = d; if (first) nextPhoto(); }
   if (kind === 'weather' && d && d.current) {
-    $('wxt').textContent = Math.round(d.current.temperature_2m) + '°';
-    $('wxd').textContent = (WMO[d.current.weather_code] || '') + ' · H ' + Math.round(d.daily.temperature_2m_max[0])
-      + '° L ' + Math.round(d.daily.temperature_2m_min[0]) + '°';
+    const c = d.current, dd = d.daily, [desc, icon] = wmo(c.weather_code, c.is_day);
+    $('wx-i').innerHTML = ICONS[icon]; $('wx-t').textContent = Math.round(c.temperature_2m); $('wx-d').textContent = desc;
+    $('wx-hl').textContent = `H ${Math.round(dd.temperature_2m_max[0])}°  L ${Math.round(dd.temperature_2m_min[0])}°`;
+    $('wx-f').textContent = `Feels ${Math.round(c.apparent_temperature)}° · ${Math.round(c.wind_speed_10m)} mph`;
+    $('wx-days').innerHTML = dd.time.map((t, i) => `<div><div class="d">${i ? new Date(t + 'T12:00').toLocaleDateString('en-US', { weekday: 'short' }) : 'Today'}</div>`
+      + `${ICONS[wmo(dd.weather_code[i])[1]]}<div>${Math.round(dd.temperature_2m_max[i])}°<span class="lo">${Math.round(dd.temperature_2m_min[i])}°</span></div></div>`).join('');
   }
-  if (kind === 'status' && d) {
-    const live = Object.entries(d.sensor_age_s || {}).filter(([, a]) => a < 60).length;
-    $('seis').innerHTML = `<span class="${d.minute_peak_mg < 4 ? 'ok' : 'warn'}">${d.minute_peak_mg < 4 ? 'Quiet' : 'Shaking'}</span>`
-      + ` · ${d.minute_peak_mg} mg peak this minute<small>${live} of ${Object.keys(d.sensor_age_s || {}).length} other sensors live</small>`;
+  if (kind === 'temps' && d) {
+    const now = Date.now() / 1000;
+    $('indoor').innerHTML = d.map((r) => `<div class="it${now - (r.updated || now) > 900 ? ' stale' : ''}"><span>${esc(r.room)}</span><b>${r.temp_f.toFixed(1)}°</b>`
+      + (r.humidity != null ? `<span class="h">${Math.round(r.humidity)}%</span>` : '') + '</div>').join('');
+    $('indoor').classList.toggle('hidden', !d.length);
   }
-  if (kind === 'status' && !d) $('seis').innerHTML = '<span class="off">Office Pi not answering</span>';
-  if (kind === 'quake' && d && d.mag != null) {
-    $('quake').innerHTML = `M${Number(d.mag).toFixed(2)} · ${esc(d.place)}<small>${ago(d.time)}`
-      + (d.verdict === 'felt' ? ` · felt here, ${d.peak_mg} mg` : d.verdict ? ' · ' + esc(d.verdict) : '') + '</small>';
+  if (kind === 'quote' && d && d.text) {
+    $('q-text').textContent = `“${d.text}”`; $('q-by').textContent = [d.title, d.author].filter(Boolean).join(' · ');
+    $('quote').classList.remove('hidden');
+  }
+  if (kind === 'rooms' && d) {
+    $('rooms').innerHTML = d.map((r) => `<div class="row ${r.on ? '' : 'off'}"><span>${esc(r.name)}</span>`
+      + (!r.reachable ? '<span>unreachable</span>' : r.on ? `<div class="bar"><i style="width:${Math.max(4, r.bri)}%"></i></div>` : '<span>off</span>') + '</div>').join('');
+  }
+  if (kind === 'lax' && d) {
+    laxCard((d.live || [])[0]);
+    const rec = d.recent || [];
+    $('takeoffs').innerHTML = rec.length ? rec.map((m) => {
+      const o = (m.route || {}).other, mins = Math.round((Date.now() - Date.parse(m.start)) / 60000);
+      return `<div class="tk"><b>${esc(flight(m))}</b><span class="w">${esc(o ? 'to ' + (o.municipality || o.name) : (m.typeName || m.type || ''))} · ${esc(m.runway)}</span>`
+        + `<span class="a">${mins < 1 ? 'now' : mins < 60 ? mins + ' min' : Math.round(mins / 60) + ' h'}</span></div>`;
+    }).join('') : '<div class="off">None in the last while (east flow?)</div>';
   }
 };
 
 function poll(kind, ms) { Native.load(kind); setInterval(() => Native.load(kind), ms); }
 clock(); setInterval(clock, 1000);
-poll('rooms', 15000); poll('status', 10000); poll('quake', 60000); poll('weather', 15 * 60000);
+poll('photos', 6 * 3600000); setInterval(nextPhoto, 60000);
+poll('weather', 15 * 60000); poll('temps', 60000); poll('quote', 3600000); poll('rooms', 15000); poll('lax', 5000);
 let k = 0;
 setInterval(() => { k++; $('wrap').style.transform = `translate(${Math.round(Math.sin(k) * 14)}px, ${Math.round(Math.cos(k * 1.3) * 10)}px)`; }, 60000);
 </script>

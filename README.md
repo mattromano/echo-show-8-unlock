@@ -286,8 +286,8 @@ Galaxy S7 edge (Android 8).
 - **Home panel.** The **star button** on the remote (or the Home tile, or `POST http://<tv>:8771/home`) opens a panel
   on the right. Lights: each Hue room in `rooms` with its state, then On/Off, dimmer, brighter, Bright, Movie, Night
   and the room's saved Hue scenes, via the Hue bridge's local API (about 0.1 s, works without Home Assistant).
-  Earthquakes: the seismograph's state and the latest quake. Up/Down picks a row, Left/Right an action, OK runs it,
-  Back or star closes.
+  Weather (Open-Meteo: now, high/low, the next days) and each room's temperature. Up/Down picks a row, Left/Right an
+  action, OK runs it, Back or star closes.
 - **Remote buttons.** `KeyService`, an accessibility service that only filters key presses: star closes any alert or
   notification card that is up, otherwise opens or closes the Home panel; Back closes a card while one is up and
   otherwise works as usual. Star is `KEYCODE_MACRO_1` (313; the settings cog is `KEYCODE_NOTIFICATION`, 83, and is left alone). Star only reaches the TV when Google TV's remote-button setup isn't using it for the receiver's input (Settings → Remotes & Accessories → Set up remote buttons → Input: none). Set `"home_key"` in config.json to use another keycode
@@ -300,8 +300,13 @@ Galaxy S7 edge (Android 8).
 - **Quake alerts.** The same service long-polls desk-sense's `/alert` like Kitchen Home, so the card appears within
   milliseconds of the Office Pi's alert and fills in with stations, LAX distance and USGS. Alerts older than 3 min when
   first seen, and withdrawn ones, aren't shown.
-- **Screensaver.** `DashDream` is a dim home dashboard: clock, weather (Open-Meteo), Hue rooms, the seismograph's
-  live status and the latest quake. Alerts and notifications draw over it.
+- **Screensaver.** `DashDream` is laid out like Kitchen Home on the Echo Show 8, minus the app tiles and media: Bing
+  photo background, clock, the Office Pi's quote of the day, weather with a 5-day strip and room temperatures, the
+  Hue rooms, and LAX south-runway takeoffs from `lax-runways` (a live card while a 25L/25R departure is rolling or
+  climbing out, and the last five). It drifts a little every minute. Alerts and notifications draw over it.
+- **Room temperatures** (`Data.temps`, config `"sensors"`, Kitchen Home's format): `"192.168.4.34"` is a Pi serving
+  `:8765/reading` (Office, Bedroom by default); `"ha:living_room=+1.4"` reads Home Assistant's
+  `sensor.living_room_temperature`/`_humidity`, which needs `"ha_url"` and `"ha_token"` in the TV's config.json.
 - **Setup** (the app's private settings live only on the TV, never in this public repo; see
   `app/living-room-tv/config.example.json`):
   ```sh

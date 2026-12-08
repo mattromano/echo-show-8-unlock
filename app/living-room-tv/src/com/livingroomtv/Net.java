@@ -8,9 +8,16 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
-/** Small HTTP helper. Errors never carry the URL (the Hue key is part of Hue URLs). */
+/** Small HTTP helper. Errors never carry the URL or token (the Hue key is part of Hue URLs). */
 final class Net {
     static String request(String method, String url, String body, int timeoutMs) throws IOException {
+        return request(method, url, body, timeoutMs, null);
+    }
+
+    /** GET with a bearer token (Home Assistant). */
+    static String get(String url, String token) throws IOException { return request("GET", url, null, 4000, token); }
+
+    static String request(String method, String url, String body, int timeoutMs, String token) throws IOException {
         HttpURLConnection c;
         try { c = (HttpURLConnection) new URL(url).openConnection(); }
         catch (Exception e) { throw new IOException("bad url"); }
@@ -18,6 +25,7 @@ final class Net {
             c.setConnectTimeout(Math.min(timeoutMs, 4000));
             c.setReadTimeout(timeoutMs);
             c.setRequestMethod(method);
+            if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
             if (body != null) {
                 byte[] b = body.getBytes(StandardCharsets.UTF_8);
                 c.setDoOutput(true);

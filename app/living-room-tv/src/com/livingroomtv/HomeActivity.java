@@ -23,7 +23,7 @@ import java.util.Map;
 /**
  * The Home panel on the right of the screen: the star button on the remote (KeyService), the Home tile, or
  * POST /home. Lights: each Hue room in config "rooms" (On/Off, dimmer, brighter, Bright, Movie, Night, then the room's
- * saved Hue scenes, via the bridge directly). Earthquakes: the seismograph's state and the latest quake (desk-sense).
+ * saved Hue scenes, via the bridge directly). Weather (Open-Meteo) and each room's temperature (Data.temps).
  * Up/Down picks a row, Left/Right an action, OK runs it, Back or star closes.
  */
 public class HomeActivity extends Activity {
@@ -81,11 +81,12 @@ public class HomeActivity extends Activity {
                 String id = rooms.getJSONObject(i).getString("id");
                 scenes.put(id, Hue.scenes(this, id));
             }
-            String st = null, q = null;
-            try { st = Net.request("GET", Config.deskUrl(this) + "/status", null, 3000); } catch (Exception ignored) { }
-            try { q = Net.request("GET", Config.deskUrl(this) + "/quakes/latest", null, 3000); } catch (Exception ignored) { }
-            final String status = st, quake = q;
-            runOnUiThread(() -> { build(rooms, scenes); quakes(status, quake); });
+            runOnUiThread(() -> build(rooms, scenes));
+            String w = null;
+            try { w = Data.weather(this); } catch (Exception ignored) { }
+            final String wx = w;
+            final JSONArray temps = Data.temps(this);
+            runOnUiThread(() -> weather(wx, temps));
         } catch (Exception e) {
             runOnUiThread(() -> note("Can't reach the Hue bridge (" + e.getMessage() + ")."));
         }
@@ -101,31 +102,64 @@ public class HomeActivity extends Activity {
         list.addView(t);
     }
 
-    /** The Earthquakes section: seismograph state and the latest checked quake. */
-    private void quakes(String status, String quake) {
-        section("Earthquakes");
-        StringBuilder sb = new StringBuilder();
+    private static final String[] WMO = new String[100];
+    static {
+        WMO[0] = "Clear"; WMO[1] = "Mostly clear"; WMO[2] = "Partly cloudy"; WMO[3] = "Overcast"; WMO[45] = WMO[48] = "Fog";
+        for (int i = 51; i <= 57; i++) WMO[i] = "Drizzle";
+        for (int i = 61; i <= 67; i++) WMO[i] = "Rain";
+        for (int i = 71; i <= 77; i++) WMO[i] = "Snow";
+        for (int i = 80; i <= 82; i++) WMO[i] = "Showers";
+        WMO[85] = WMO[86] = "Snow showers"; WMO[95] = WMO[96] = WMO[99] = "Thunderstorm";
+    }
+
+    /** The Weather section: now, today's high/low, the next days, then each room's temperature. */
+    private void weather(String wx, JSONArray temps) {
+        section("Weather");
+        TextView now = text(26, 0xFFFFFFFF), more = text(17, 0xCCFFFFFF);
         try {
-            JSONObject s = new JSONObject(status);
-            double pk = s.optDouble("minute_peak_mg");
-            sb.append(pk < 4 ? "Quiet" : "Shaking").append(String.format(java.util.Locale.US, " · %.1f mg peak this minute", pk));
-        } catch (Exception e) { sb.append("Office Pi not answering"); }
-        try {
-            JSONObject q = new JSONObject(quake);
-            if (q.has("mag")) {
-                long ago = Math.round((System.currentTimeMillis() / 1000.0 - q.optDouble("time")) / 60);
-                sb.append(String.format(java.util.Locale.US, "\nLatest: M%.2f · %s · %s", q.optDouble("mag"), q.optString("place"),
-                        ago < 120 ? ago + " min ago" : ago < 2880 ? Math.round(ago / 60.0) + " h ago" : Math.round(ago / 1440.0) + " d ago"));
-                if ("felt".equals(q.optString("verdict"))) sb.append(" · felt here");
+            JSONObject w = new JSONObject(wx), c = w.getJSONObject("current"), d = w.getJSONObject("daily");
+            int code = c.optInt("weather_code");
+            now.setText(String.format(java.util.Locale.US, "%d°  %s", Math.round(c.optDouble("temperature_2m")), code < 100 && WMO[code] != null ? WMO[code] : ""));
+            StringBuilder sb = new StringBuilder(String.format(java.util.Locale.US, "H %d°  L %d°  ·  feels %d°  ·  wind %d mph",
+                    Math.round(d.getJSONArray("temperature_2m_max").optDouble(0)), Math.round(d.getJSONArray("temperature_2m_min").optDouble(0)),
+                    Math.round(c.optDouble("apparent_temperature")), Math.round(c.optDouble("wind_speed_10m"))));
+            JSONArray t = d.getJSONArray("time");
+            sb.append('\n');
+            for (int i = 1; i < t.length(); i++) {
+                String day = new java.text.SimpleDateFormat("EEE", java.util.Locale.US).format(new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(t.getString(i)));
+                int dc = d.getJSONArray("weather_code").optInt(i);
+                sb.append(i > 1 ? "   ·   " : "").append(day).append(' ').append(Math.round(d.getJSONArray("temperature_2m_max").optDouble(i))).append('°')
+                        .append(dc == 61 || dc == 63 || dc == 65 || dc == 80 || dc == 81 || dc == 82 ? " rain" : "");
             }
-        } catch (Exception ignored) { }
+            more.setText(sb.toString());
+        } catch (Exception e) { now.setText("Weather unavailable"); }
+        list.addView(now);
+        list.addView(more);
+        section("Rooms");
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < temps.length(); i++) {
+            JSONObject r = temps.optJSONObject(i);
+            TextView p = text(18, 0xFFFFFFFF);
+            p.setText(r.optString("room") + "  " + String.format(java.util.Locale.US, "%.1f°", r.optDouble("temp_f"))
+                    + (r.has("humidity") && !r.isNull("humidity") ? String.format(java.util.Locale.US, "  %d%%", Math.round(r.optDouble("humidity"))) : ""));
+            p.setPadding(dp(18), dp(10), dp(18), dp(10));
+            GradientDrawable g = new GradientDrawable(); g.setColor(0x26FFFFFF); g.setCornerRadius(dp(24));
+            p.setBackground(g);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, dp(8), dp(10), 0);
+            row.addView(p, lp);
+        }
+        if (temps.length() == 0) { TextView t = text(17, 0x99FFFFFF); t.setText("No room sensors answering"); list.addView(t); }
+        else list.addView(row);
+    }
+
+    private TextView text(int sp, int color) {
         TextView t = new TextView(this);
-        t.setText(sb.toString());
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        t.setTextColor(0xDDFFFFFF);
-        t.setLineSpacing(0, 1.2f);
-        t.setPadding(0, dp(8), 0, 0);
-        list.addView(t);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        t.setLineSpacing(0, 1.25f);
+        t.setPadding(0, dp(6), 0, 0);
+        return t;
     }
 
     @Override protected void onResume() { super.onResume(); current = this; }

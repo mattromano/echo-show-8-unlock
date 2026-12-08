@@ -8,9 +8,10 @@ import android.webkit.WebView;
 import org.json.JSONObject;
 
 /**
- * The screensaver: a home dashboard (assets/dash.html) - clock, weather, the Hue rooms, the seismograph and the
- * latest quake. The page asks for data through Native.load(kind) and gets it back in window.onNative(kind, json);
- * the Hue key and home location stay on the Java side (only rounded lat/lon go to Open-Meteo).
+ * The screensaver: a home dashboard (assets/dash.html) laid out like Kitchen Home on the Echo Show 8 - photo
+ * background, clock, quote of the day, weather and room temperatures, the Hue rooms, and LAX south-runway takeoffs.
+ * The page asks for data through Native.load(kind) and gets it back in window.onNative(kind, json) (see Data); the
+ * Hue key, any Home Assistant token and the home location stay on the Java side.
  * Set it with: adb shell settings put secure screensaver_components com.livingroomtv/.DashDream
  */
 public class DashDream extends DreamService {
@@ -49,17 +50,11 @@ public class DashDream extends DreamService {
                 try {
                     switch (kind) {
                         case "rooms": out = Hue.rooms(DashDream.this).toString(); break;
-                        case "status": out = Net.request("GET", Config.deskUrl(DashDream.this) + "/status", null, 4000); break;
-                        case "quake": out = Net.request("GET", Config.deskUrl(DashDream.this) + "/quakes/latest", null, 4000); break;
-                        case "weather": {
-                            JSONObject c = Config.get(DashDream.this);
-                            if (!c.has("lat")) { out = "null"; break; }
-                            String ll = String.format(java.util.Locale.US, "latitude=%.2f&longitude=%.2f", c.optDouble("lat"), c.optDouble("lon"));
-                            out = Net.request("GET", "https://api.open-meteo.com/v1/forecast?" + ll
-                                    + "&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min"
-                                    + "&temperature_unit=fahrenheit&timezone=auto&forecast_days=1", null, 8000);
-                            break;
-                        }
+                        case "weather": out = Data.weather(DashDream.this); break;
+                        case "temps": out = Data.temps(DashDream.this).toString(); break;
+                        case "quote": out = Data.quote(DashDream.this); break;
+                        case "lax": out = Data.lax(DashDream.this); break;
+                        case "photos": out = Data.photos().toString(); break;
                         default: out = "null";
                     }
                 } catch (Exception e) {
