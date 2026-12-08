@@ -1,0 +1,9 @@
+{
+  "hue_host": "192.168.x.x",
+  "hue_key": "<Hue bridge application key>",
+  "lat": 34.0,
+  "lon": -118.4,
+  "rooms": ["Living room", "Office", "Bedroom"],
+  "desk_url": "http://192.168.4.34:8768",
+  "port": 8771
+}

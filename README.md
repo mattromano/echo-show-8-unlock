@@ -32,6 +32,7 @@ ours; swap in your own (the spots to change are listed in [Part 5](#5-kitchen-ho
 | 8 | [Temperature history dashboard](#8-temperature-history-dashboard) | Part 7 |
 | 9 | [Calendar card](#9-calendar-card) | Part 5 |
 | 10 | [Quake Node (a spare phone as a quake sensor)](#10-quake-node-a-spare-phone-as-a-quake-sensor) | any Android 7+ phone, the desk-sense Pi |
+| 11 | [Living Room TV (Google TV: lights, alerts, dashboard screensaver)](#11-living-room-tv-google-tv-lights-alerts-dashboard-screensaver) | a Google TV / Android TV 9+ box with adb, a Hue bridge |
 | — | [Undo / recovery](#undo-and-recovery), [Known issues](#known-issues), [Repo map](#repo-map) | |
 
 **Echo Show 5 (1st gen, `checkers`)?** Same exploit, different files. See [docs/show5-checkers-notes.md](docs/show5-checkers-notes.md).
@@ -278,6 +279,36 @@ Galaxy S7 edge (Android 8).
   service and holds the phone awake: on the S7 it uses about half a core between the sensor HAL and `system_server`.
   Keep it on a charger. A lower rate with batching would be much cheaper; quake shaking only needs about 50-100 Hz.
 
+## 11. Living Room TV (Google TV: lights, alerts, dashboard screensaver)
+
+`app/living-room-tv` (`com.livingroomtv`, shows as **Lights**) on the onn 4K Plus (Android 14) in the living room:
+
+- **Lights panel.** The Lights tile on the home screen opens a panel on the right: each Hue room with its state, then
+  On/Off, dimmer, brighter, Bright, Movie, Night and the room's saved Hue scenes. Up/Down picks a room, Left/Right an
+  action, OK runs it, Back closes. It talks to the Hue bridge's local API directly (about 0.1 s, works without Home
+  Assistant). `POST http://<tv>:8771/lights` opens it too.
+- **Notifications.** A foreground service listens on port 8771: `POST /notify {"title", "message", "priority":
+  "high"|"normal", "seconds"}` draws a card over whatever is playing (normal: bottom-right, 10 s; high: top-centre,
+  amber edge, 30 s). Cards never take focus, so the remote keeps driving the app underneath. Home Assistant's
+  `script.notify_tv` (home-assistant-config `packages/living_room_tv.yaml`) sends them.
+- **Quake alerts.** The same service long-polls desk-sense's `/alert` like Kitchen Home, so the card appears within
+  milliseconds of the Office Pi's alert and fills in with stations, LAX distance and USGS. Alerts older than 3 min when
+  first seen, and withdrawn ones, aren't shown.
+- **Screensaver.** `DashDream` is a dim home dashboard: clock, weather (Open-Meteo), Hue rooms, the seismograph's
+  live status and the latest quake. Alerts and notifications draw over it.
+- **Setup** (the app's private settings live only on the TV, never in this public repo; see
+  `app/living-room-tv/config.example.json`):
+  ```sh
+  APP=living-room-tv ACTIVITY=.LightsActivity scripts/build-kitchen-home.sh --install <tv-ip>
+  adb shell mkdir -p /sdcard/Android/data/com.livingroomtv/files
+  adb push config.json /sdcard/Android/data/com.livingroomtv/files/config.json   # Hue host + key, lat/lon, rooms
+  adb shell appops set com.livingroomtv SYSTEM_ALERT_WINDOW allow                    # draw over other apps
+  adb shell settings put secure screensaver_components com.livingroomtv/.DashDream
+  adb shell am broadcast -n com.livingroomtv/.BootReceiver                           # start the service now
+  ```
+  Undo the screensaver with `adb shell settings delete secure screensaver_components` (back to Google's).
+  Google TV can't take screenshots of itself (blank); `screenrecord` works for checking the overlays.
+
 ## Undo and recovery
 
 - **Re-enable any Amazon package:** `scripts\debloat.ps1 -Restore` (or `-Only <pkg>`), and `adb shell pm enable <pkg>` for the OTA packages.
@@ -299,6 +330,7 @@ Galaxy S7 edge (Android 8).
 ```
 app/kitchen-home/      the home screen app (Java + HTML/JS/CSS), README with all features
 app/quake-node/        Quake Node: a spare phone as a second quake sensor for desk-sense
+app/living-room-tv/    Living Room TV: Hue light panel, on-screen notifications and quake alerts, dashboard screensaver
 config/debloat.txt     packages removed in Part 2
 docs/runbook.md        the full step-by-step log with everything we hit
 docs/*-review.md       what we checked in the amonet and boot-root downloads before running them
