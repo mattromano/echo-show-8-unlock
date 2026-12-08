@@ -3,10 +3,10 @@
  * to the front) or each update to the one on screen. The card stays until Close; closed alerts are remembered
  * natively and never come back. A local alert fills in as evidence lands (a.stage): detected (Office Pi + Kitchen
  * phone, within about a second of the shaking) -> stations (LAX fire / Playa del Rey seismometers moved, ~5 s)
- * -> distance (from LAX's S-P timing) -> usgs (published, usually 1-3 min). withdrawn: the stations stayed still,
+ * -> distance (the quake's distance from the LAX station by its S-P timing: shown, not used for the magnitude) -> usgs (published, usually 1-3 min). withdrawn: the stations stayed still,
  * so it wasn't a quake; the card says so and closes itself.
  * Alert: {id, rev, kind: local|usgs, status: detected|confirmed|unconfirmed|withdrawn, stage, time, why,
- *   est: {mmi, mmi_text, mag, assumed_km, dist_km, dist_from}, measured: {peak_mg, dur_s, snr},
+ *   est: {mmi, mmi_text, mag, assumed_km, lax_km}, measured: {peak_mg, dur_s, snr},
  *   stations: {dev: peak_mg}, usgs: {mag, place, dist_km, depth_km, time, cdi, felt}, trace}
  * Sound: a short three-tone alert when it first appears; quiet from 10 PM to 7 AM unless the shaking is
  * estimated at MMI IV+ or USGS says M4.0+.
@@ -81,8 +81,8 @@ function renderQuake(a) {
   const stats = [
     [qRoman(est.mmi), 'Est. intensity (MMI)', est.mmi_text || ''],
     [est.mag != null ? 'M' + est.mag.toFixed(2) : '–', 'Est. magnitude',
-      est.dist_from === 's-p' ? `~${Math.round(est.dist_km)} km away (LAX timing)`
-        : est.assumed_km ? `if ~${Math.round(est.assumed_km)} km away` : 'from the desk + USGS distance'],
+      (est.assumed_km ? `if ~${Math.round(est.assumed_km)} km away` : 'from the desk + USGS distance') +
+        (est.lax_km != null && u.mag == null ? ` · ~${Math.round(est.lax_km)} km from LAX station` : '')],
     [m.peak_mg != null ? m.peak_mg + ' mg' : '–', 'Peak shaking', m.dur_s ? `${m.dur_s} s long` : (m.snr ? `${m.snr}× background` : '')],
   ];
   if (u.mag != null) stats.push([u.dist_km + ' km', 'Distance', `${u.depth_km} km deep`]);
