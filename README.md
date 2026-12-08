@@ -290,7 +290,7 @@ Galaxy S7 edge (Android 8).
   Back or star closes.
 - **Remote buttons.** `KeyService`, an accessibility service that only filters key presses: star closes any alert or
   notification card that is up, otherwise opens or closes the Home panel; Back closes a card while one is up and
-  otherwise works as usual. Star is `KEYCODE_MACRO_1` (313); set `"home_key"` in config.json to use another keycode
+  otherwise works as usual. Star sends HID usage 0x0c009f, which the remote's key layout maps to `KEYCODE_NOTIFICATION` (83); set `"home_key"` in config.json to use another keycode
   (`adb logcat -s LRTV.key` prints every press). Keys sent with `adb shell input keyevent` don't pass through
   accessibility filters, so test with a real press or a virtual device (`adb shell uinput -`).
 - **Notifications.** A foreground service listens on port 8771: `POST /notify {"title", "message", "priority":
