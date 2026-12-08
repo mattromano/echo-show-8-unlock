@@ -55,6 +55,7 @@ public class DashDream extends DreamService {
                         case "quote": out = Data.quote(DashDream.this); break;
                         case "lax": out = Data.lax(DashDream.this); break;
                         case "photos": out = Data.photos().toString(); break;
+                        case "calendar": out = Data.calendar(DashDream.this); break;
                         default: out = "null";
                     }
                 } catch (Exception e) {

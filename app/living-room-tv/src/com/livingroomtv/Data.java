@@ -14,7 +14,9 @@ import java.util.Locale;
  *            "ha:living_room=+1.4" = Home Assistant sensor.living_room_temperature/_humidity (needs "ha_url" and
  *            "ha_token" in config), "=±N" = a °F calibration offset
  *   quote    the Office Pi's quote of the day
- *   lax      lax-runways' state.json, only south-runway (25L/25R) takeoffs: live ones and the last five
+ *   lax      lax-runways' state.json: south-runway (25L/25R) takeoffs live and recent, today's counts, flow, go-arounds,
+ *            plus lax-spotter's special aircraft on the south runways (Home Assistant www/lax-spotter, no login)
+ *   calendar the private iCal feeds in config "calendars" ([{name, url, color}], copied from Kitchen Home), raw text
  *   photos   Bing's daily photos (about two weeks of them), cached for 6 hours
  */
 final class Data {
@@ -73,7 +75,7 @@ final class Data {
         return Net.request("GET", Config.str(c, "quote_url", "http://192.168.4.34:8767") + "/quote", null, 4000);
     }
 
-    /** {"live": [...], "recent": [...]} with only 25L/25R takeoffs, newest first. */
+    /** {live, recent (takeoffs 25L/25R, newest first), today, flow, goArounds, special}. */
     static String lax(Context c) throws Exception {
         JSONObject s = new JSONObject(Net.request("GET", Config.str(c, "lax_url", "http://192.168.4.98:8771") + "/state.json", null, 4000));
         JSONArray live = s.optJSONArray("live"), out = new JSONArray();
@@ -83,12 +85,40 @@ final class Data {
             if ("takeoff".equals(m.optString("kind")) && (rw.equals("25L") || rw.equals("25R"))) out.put(m);
         }
         JSONArray rec = s.optJSONArray("recent"), last = new JSONArray();
-        for (int i = 0; rec != null && i < rec.length() && last.length() < 5; i++) {
+        for (int i = 0; rec != null && i < rec.length() && last.length() < 12; i++) {
             JSONObject m = rec.getJSONObject(i);
             String rw = m.optString("runway");
             if ("takeoff".equals(m.optString("kind")) && (rw.equals("25L") || rw.equals("25R"))) last.put(m);
         }
-        return new JSONObject().put("live", out).put("recent", last).toString();
+        JSONObject ga = s.optJSONObject("goAroundStats");
+        JSONObject res = new JSONObject().put("live", out).put("recent", last).put("today", s.opt("today")).put("flow", s.opt("flow"))
+                .put("goArounds", ga == null ? null : new JSONObject().put("today", ga.opt("today")).put("typical", ga.opt("typical")));
+        JSONArray special = new JSONArray();
+        try {
+            JSONObject sp = new JSONObject(Net.request("GET", Config.str(c, "spotter_url", "http://192.168.4.98:8123/local/lax-spotter") + "/state.json", null, 4000));
+            for (String k : new String[]{"live", "recent"}) {
+                JSONArray a = sp.optJSONArray(k);
+                for (int i = 0; a != null && i < a.length() && special.length() < 4; i++) {
+                    JSONObject m = a.getJSONObject(i);
+                    if (m.optString("runway").contains("south")) special.put(m.put("isLive", k.equals("live")));
+                }
+            }
+        } catch (Exception ignored) { }
+        return res.put("special", special).toString();
+    }
+
+    /** [{name, color, ics}] for each feed in config "calendars"; a feed that fails is left out. */
+    static String calendar(Context c) {
+        JSONArray feeds = Config.get(c).optJSONArray("calendars"), out = new JSONArray();
+        for (int i = 0; feeds != null && i < feeds.length(); i++) {
+            JSONObject f = feeds.optJSONObject(i);
+            if (f == null) continue;
+            try {
+                String url = f.optString("url").trim().replaceFirst("(?i)^webcal://", "https://");
+                out.put(new JSONObject().put("name", f.optString("name")).put("color", f.opt("color")).put("i", i).put("ics", Net.request("GET", url, null, 20000)));
+            } catch (Exception ignored) { }
+        }
+        return out.toString();
     }
 
     private static JSONArray photoCache;

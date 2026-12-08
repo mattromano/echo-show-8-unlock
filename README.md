@@ -300,10 +300,14 @@ Galaxy S7 edge (Android 8).
 - **Quake alerts.** The same service long-polls desk-sense's `/alert` like Kitchen Home, so the card appears within
   milliseconds of the Office Pi's alert and fills in with stations, LAX distance and USGS. Alerts older than 3 min when
   first seen, and withdrawn ones, aren't shown.
-- **Screensaver.** `DashDream` is laid out like Kitchen Home on the Echo Show 8, minus the app tiles and media: Bing
-  photo background, clock, the Office Pi's quote of the day, weather with a 5-day strip and room temperatures, the
-  Hue rooms, and LAX south-runway takeoffs from `lax-runways` (a live card while a 25L/25R departure is rolling or
-  climbing out, and the last five). It drifts a little every minute. Alerts and notifications draw over it.
+- **Screensaver.** `DashDream` is laid out like Kitchen Home on the Echo Show 8, minus the app tiles and media. Left:
+  Bing photo background, clock, the Office Pi's quote of the day, the calendar (config `"calendars"`, the same
+  `[{name, url, color}]` private iCal links as Kitchen Home, parsed by `assets/ical.js`, a copy of Kitchen Home's
+  parser), the lights. Right: weather with a 5-day strip and room temperatures, and a LAX south-runway panel from
+  `lax-runways` and `lax-spotter`: today's 25L/25R takeoffs, heavies, go-arounds against the typical rate, east/west
+  flow, a live card while a departure is rolling or climbing out, special aircraft (rare types, VIP, military), the
+  latest takeoffs with airline logos, and today's top airlines. It drifts a little every minute. Alerts and
+  notifications draw over it.
 - **Room temperatures** (`Data.temps`, config `"sensors"`, Kitchen Home's format): `"192.168.4.34"` is a Pi serving
   `:8765/reading` (Office, Bedroom by default); `"ha:living_room=+1.4"` reads Home Assistant's
   `sensor.living_room_temperature`/`_humidity`, which needs `"ha_url"` and `"ha_token"` in the TV's config.json.

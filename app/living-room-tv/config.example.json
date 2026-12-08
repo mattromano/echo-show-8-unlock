@@ -7,7 +7,10 @@
   "desk_url": "http://192.168.4.34:8768",
   "port": 8771,
   "home_key": 313,
-  "sensors": ["192.168.4.34", "192.168.4.98"],
+  "sensors": ["192.168.4.34", "ha:living_room=+1.4", "192.168.4.98"],
+  "ha_url": "http://192.168.4.98:8123",
+  "ha_token": "<Home Assistant long-lived token>",
+  "calendars": [{"name": "Work", "url": "<private .ics link>"}],
   "quote_url": "http://192.168.4.34:8767",
   "lax_url": "http://192.168.4.98:8771"
 }
