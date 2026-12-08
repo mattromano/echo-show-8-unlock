@@ -311,8 +311,8 @@ Galaxy S7 edge (Android 8).
   latest takeoffs with airline logos, and today's top airlines. It drifts a little every minute. Alerts and
   notifications draw over it.
 - **Screensaver, Home Assistant version** (config `"layout": "ha"`, `assets/ha.html`): the Home dashboard's
-  LAX and climate as one animated screen over the same living sky. Header: clock, weather now with a 24-hour temperature
-  curve and rain-chance bars, home/away with sunrise/sunset on a sun arc, and the dashboard's badges. LAX south
+  LAX and climate as one animated screen over the same living sky. Header: clock, weather now and the next three
+  days (high, low, chance of rain), home/away with sunrise/sunset on a sun arc, and the dashboard's badges. LAX south
   runways (most of the screen, refreshed every 6 s from `lax-runways`): the live departure (or the last one) with
   airline logo, destination, aircraft and distance and altitude/speed/climb gauges; a climb-out radar with the
   runways, the coast, live planes with trails and where recent departures were last seen; today's takeoffs as a ring

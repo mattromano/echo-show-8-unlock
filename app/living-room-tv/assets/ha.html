@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Screensaver, Home Assistant version (config "layout": "ha"). Everything on the Home dashboard, drawn as one
      animated screen over the living sky (sky.js):
-       header   clock, weather now with a 24-hour temperature/rain curve, sun arc, home/away and the dashboard badges
+       header   clock, weather now and the next three days, sun arc, home/away and the dashboard badges
        LAX      live (or last) departure with altitude/speed/climb gauges, a climb-out radar (runways, coast, live
                 planes with trails, recent departures), today's takeoffs as a ring split by airline, takeoffs per 5 min
                 over the last hour, the latest departures, top destinations, go-arounds over the last 60 days
@@ -33,11 +33,16 @@
   .clock { font-size: 11vh; font-weight: 200; letter-spacing: -.035em; line-height: .88; text-shadow: 0 .4vh 2.4vh rgba(0,0,0,.5); }
   .clock small { font-size: 3.4vh; font-weight: 300; margin-left: .4vw; color: rgba(238,242,246,.7); letter-spacing: 0; }
   .date { font-size: 2.5vh; font-weight: 300; color: rgba(238,242,246,.85); margin-top: .8vh; }
-  .wxh { display: grid; grid-template-columns: auto auto 1fr; gap: 1.2vw; align-items: center; padding: 1.2vh 1.2vw; }
+  .wxh { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 1.2vw; align-items: center; padding: 1.2vh 1.2vw; }
   .wxh .ic svg { width: 8vh; height: 8vh; display: block; }
   .wxh .tt { font-size: 6.4vh; font-weight: 300; line-height: 1; }
   .wxh .dd { font-size: 1.8vh; color: var(--muted); margin-top: .4vh; white-space: nowrap; }
-  #hourly { width: 100%; height: 9vh; }
+  .days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: 0; gap: .5vw; }
+  .day { display: grid; grid-template-columns: auto minmax(0, 1fr); min-width: 0; overflow: hidden; grid-template-rows: auto auto; column-gap: .45vw; align-items: center; background: rgba(255,255,255,.055); border-radius: 1.4vh; padding: .8vh .6vw; }
+  .day .ic2 { grid-row: span 2; width: 4.4vh; height: 4.4vh; } .day .ic2 svg { width: 100%; height: 100%; display: block; }
+  .day b { font-size: 2vh; font-weight: 500; } .day b span { color: var(--muted); font-weight: 400; margin-left: .4vw; font-size: 1.6vh; }
+  .day .t { font-size: 2.2vh; white-space: nowrap; } .day .t i { font-style: normal; color: var(--muted); margin-left: .25vw; }
+  .day .t u { text-decoration: none; color: #7fb6ff; font-size: 1.7vh; margin-left: .5vw; }
   .side { display: grid; grid-template-rows: auto auto; gap: 1vh; min-width: 24vw; }
   .who { display: flex; align-items: center; gap: .8vw; padding: 1vh 1vw; }
   .who .av { width: 4.6vh; height: 4.6vh; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 2vh; background: #283246; position: relative; flex: none; }
@@ -120,7 +125,7 @@
 <div id="wrap">
   <header>
     <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
-    <div class="card wxh"><div class="ic" id="wxi"></div><div><div class="tt" id="wxt">--°</div><div class="dd" id="wxd"></div></div><svg id="hourly" preserveAspectRatio="none"></svg></div>
+    <div class="card wxh"><div class="ic" id="wxi"></div><div><div class="tt" id="wxt">--°</div><div class="dd" id="wxd"></div></div><div class="days" id="days"></div></div>
     <div class="side">
       <div class="card who" id="who"><div class="av">M</div><div><b id="whoState">—</b><span id="whoSub"></span></div><svg id="sunarc" viewBox="0 0 200 60"></svg></div>
       <div class="badges" id="badges"></div>
@@ -218,19 +223,12 @@ function renderWeather(d) {
   $('wxi').innerHTML = ICONS[wxIcon(c.weather_code, c.is_day)];
   $('wxt').textContent = Math.round(c.temperature_2m) + '°';
   $('wxd').textContent = `${WMO(c.weather_code)} · H ${Math.round(dd.temperature_2m_max[0])}° L ${Math.round(dd.temperature_2m_min[0])}° · feels ${Math.round(c.apparent_temperature)}°`;
-  const h = d.hourly;
-  if (h && h.time && h.time.length > 2) {
-    const W = 600, H = 90, pts = h.time.map((t, i) => [Date.parse(t), h.temperature_2m[i]]);
-    const L = line(pts, W, H - 24, 16);
-    const rainBars = h.time.map((t, i) => { const p = h.precipitation_probability[i] || 0, x = L.X(pts[i][0]);
-      return p >= 10 ? `<rect x="${(x - 5).toFixed(1)}" y="${(H - 18 - p * .3).toFixed(1)}" width="10" height="${(p * .3).toFixed(1)}" rx="2" fill="#6fb3ff" opacity=".55"/>` : ''; }).join('');
-    const labels = pts.filter((_, i) => i % 4 === 0).map(([t, v]) => `<text x="${L.X(t).toFixed(1)}" y="${H - 3}" text-anchor="middle" fill="#8b98aa" font-size="11">${hr(t)}</text>`
-      + `<text x="${L.X(t).toFixed(1)}" y="${(L.Y(v) - 7).toFixed(1)}" text-anchor="middle" fill="#eef2f6" font-size="12">${Math.round(v)}°</text>`).join('');
-    $('hourly').setAttribute('viewBox', `0 0 ${W} ${H}`);
-    $('hourly').innerHTML = `<defs><linearGradient id="hg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffb35c" stop-opacity=".45"/><stop offset="1" stop-color="#ffb35c" stop-opacity="0"/></linearGradient></defs>`
-      + rainBars + `<path d="${L.d} L${L.X(pts[pts.length - 1][0])},${H - 18} L${L.X(pts[0][0])},${H - 18} Z" fill="url(#hg)"/>`
-      + `<path d="${L.d}" stroke="#ffb35c" stroke-width="2.5" fill="none"/>` + labels;
-  }
+  // the next three days: icon, high / low, chance of rain
+  const days = (dd.time || []).slice(1, 4);
+  $('days').innerHTML = days.map((t, k) => { const i = k + 1, p = dd.precipitation_probability_max ? dd.precipitation_probability_max[i] : null;
+    const name = new Date(t + 'T12:00').toLocaleDateString('en-US', { weekday: 'short' });
+    return `<div class="day"><div class="ic2">${ICONS[wxIcon(dd.weather_code[i], 1)]}</div><b>${name}</b>`
+      + `<div class="t">${Math.round(dd.temperature_2m_max[i])}°<i>${Math.round(dd.temperature_2m_min[i])}°</i>${p >= 20 ? `<u>💧${p}%</u>` : ''}</div></div>`; }).join('');
 }
 
 function renderHeader() {
