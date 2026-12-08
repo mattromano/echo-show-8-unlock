@@ -14,8 +14,10 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Polls the Office Pi's desk seismograph (desk-sense, http://192.168.4.34:8768/alert) every 3 s from a
- * background thread, so an earthquake alert gets through even while Netflix or Spotify is in front.
+ * Long-polls the Office Pi's desk seismograph (desk-sense, http://192.168.4.34:8768/alert?wait=25&have=id:rev) from
+ * a background thread: the Pi holds the request until the alert changes, so a new alert or each update (stations,
+ * distance, USGS) arrives within a few milliseconds, even while Netflix or Spotify is in front. An alert that is
+ * already withdrawn (the stations showed it wasn't a quake) when first seen is not raised.
  * A new alert brings Kitchen Home to the front (MainActivity.raiseQuake); updates to the same alert
  * (USGS confirmation, final numbers) are passed to the page only. Closed alerts are remembered
  * (prefs "quake.dismissed") and never shown again.
@@ -25,25 +27,33 @@ final class QuakeWatcher {
     static final String PREFS = "kh";
     private static final String URL_ = "http://192.168.4.34:8768/alert";
     private static Thread thread;
+    private static volatile MainActivity act;           // the live MainActivity (a relaunch makes a new one)
     private static String raisedId = "";
     private static int raisedRev = -1;
+    private static String have = "";                    // id:rev of the last answer, for the Pi's long-poll
 
-    static synchronized void start(final MainActivity act) {
+    static synchronized void start(final MainActivity a) {
+        act = a;
         if (thread != null && thread.isAlive()) return;
         thread = new Thread(() -> {
             while (true) {
-                try { poll(act); } catch (Exception e) { /* Pi unreachable: try again */ }
-                try { Thread.sleep(3000); } catch (InterruptedException e) { return; }
+                long t0 = System.currentTimeMillis(), wait;
+                try {
+                    // an answer that came back at once with nothing new (an older desk-sense): poll every second
+                    wait = poll(act) ? 0 : Math.max(0, 1000 - (System.currentTimeMillis() - t0));
+                } catch (Exception e) { wait = 2000; /* Pi unreachable: try again */ }
+                try { if (wait > 0) Thread.sleep(wait); } catch (InterruptedException e) { return; }
             }
         }, "quake-watcher");
         thread.setDaemon(true);
         thread.start();
     }
 
-    private static void poll(MainActivity act) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(URL_).openConnection();
+    /** One long-poll; true if the alert changed. */
+    private static boolean poll(MainActivity act) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(URL_ + "?wait=25&have=" + java.net.URLEncoder.encode(have, "UTF-8")).openConnection();
         c.setConnectTimeout(2000);
-        c.setReadTimeout(3000);
+        c.setReadTimeout(35000);
         String body;
         try (InputStream in = c.getInputStream()) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -56,17 +66,22 @@ final class QuakeWatcher {
         }
         JSONObject a = new JSONObject(body);
         String id = a.optString("id", "");
-        if (id.isEmpty() || isDismissed(act, id)) return;
         int rev = a.optInt("rev", 0);
+        String now = id + ":" + rev;
+        boolean changed = !now.equals(have);
+        have = now;
+        if (id.isEmpty() || isDismissed(act, id)) return changed;
         if (!id.equals(raisedId)) {
             raisedId = id;
             raisedRev = rev;
+            if ("withdrawn".equals(a.optString("status"))) return changed;     // never shown: nothing to take back
             Log.i(TAG, "quake alert " + id);
             act.raiseQuake(body, true);
         } else if (rev != raisedRev) {
             raisedRev = rev;
             act.raiseQuake(body, false);
         }
+        return changed;
     }
 
     static boolean isDismissed(Context ctx, String id) {

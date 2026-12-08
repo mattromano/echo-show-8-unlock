@@ -145,6 +145,8 @@ select { background: var(--bg-2); color: var(--text); border: 1px solid var(--li
 .quake-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
 .quake-head { font-size: 52px; font-weight: 600; letter-spacing: -1px; line-height: 1; }
 .quake.unconfirmed .quake-head { color: var(--muted); }
+.quake.withdrawn .quake-inner { border-color: #5d6166; animation: none; }
+.quake.withdrawn .quake-head { color: var(--muted); }
 .quake-sub { font-size: 24px; margin-top: 10px; opacity: .9; }
 .quake-when { font-size: 20px; color: var(--muted); white-space: nowrap; text-align: right; }
 .quake-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; }

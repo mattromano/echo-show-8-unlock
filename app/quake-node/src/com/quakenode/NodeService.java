@@ -59,6 +59,9 @@ import java.util.Map;
  * as fast as the Pi's own sensor. Rows that fail to send are kept (up to an hour) and go with the next post:
  *   POST <url> {"dev": <name>, "model": ..., "rows": [[epoch_s, peak_mg, rms_mg, n, screen_on,
  *               hpa, hpa_jump, mic_rms_db, mic_peak_db, lux, prox_cm, gyro_dps, batt_c, mic_low_db, mic_high_db], ...]}
+ * Every quarter-second (0.25 s) the peak shaking also goes out at once, in the same post, for desk-sense's
+ * quarter-second alert (fastrule.py): "fast": [[quarter_start_epoch_s, peak_mg], ...]. A quarter that can't be sent
+ * within FAST_MAX_AGE_MS is dropped rather than retried: late shaking must not line up with fresh shaking on the Pi.
  * Prefs ("node"): url (default http://192.168.4.34:8768/remote), name (default "office-phone").
  */
 public class NodeService extends Service implements SensorEventListener {
@@ -78,6 +81,10 @@ public class NodeService extends Service implements SensorEventListener {
     private HandlerThread thread;
     private Thread uploader;
     private final List<double[]> pending = new ArrayList<>();
+    private final List<double[]> fast = new ArrayList<>();      // {quarter start (epoch s), peak mg}, guarded by pending
+    private static final long FAST_MAX_AGE_MS = 1000;
+    private long quarter = -1;                                // current quarter: epoch ms / 250
+    private double qPeak;
     private Biquad[] hp, lp;
     private long sec = -1, firstNs = -1, countForRate;
     private double peak, sumSq;
@@ -183,6 +190,15 @@ public class NodeService extends Service implements SensorEventListener {
         for (int i = 0; i < 3; i++) { double v = lp[i].step(hp[i].step(e.values[i] / G)); m2 += v * v; }
         if (warm < (int) (rate * 3)) { warm++; return; }      // let the filters settle
         double m = Math.sqrt(m2) * 1000;
+        long q = ms / 250;
+        if (q != quarter) {
+            if (quarter > 0 && qPeak > 0) {
+                double[] f = {quarter / 4.0, Math.round(qPeak * 100) / 100.0};
+                synchronized (pending) { fast.add(f); if (fast.size() > 40) fast.remove(0); pending.notifyAll(); }
+            }
+            quarter = q; qPeak = 0;
+        }
+        if (m > qPeak) qPeak = m;
         if (m > peak) peak = m;
         sumSq += m * m; n++;
     }
@@ -299,14 +315,16 @@ public class NodeService extends Service implements SensorEventListener {
     private void uploadLoop() {
         boolean failed = false;
         while (true) {
-            List<double[]> rows;
+            List<double[]> rows, quarters;
             try {
                 if (failed) Thread.sleep(2_000);            // Pi unreachable: retry every 2 s, rows keep queueing
                 synchronized (pending) {
-                    while (pending.isEmpty()) pending.wait(5_000);
+                    while (pending.isEmpty() && fast.isEmpty()) pending.wait(5_000);
                     rows = new ArrayList<>(pending);
+                    quarters = new ArrayList<>(fast); fast.clear();     // quarters are sent once, never retried
                 }
             } catch (InterruptedException e) { return; }
+            long nowMs = System.currentTimeMillis();
             SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
             try {
                 JSONArray a = new JSONArray();
@@ -315,9 +333,14 @@ public class NodeService extends Service implements SensorEventListener {
                     for (int i = 5; i < r.length; i++) j.put(Double.isNaN(r[i]) ? JSONObject.NULL : (Object) r[i]);
                     a.put(j);
                 }
-                byte[] body = new JSONObject().put("dev", p.getString("name", "office-phone"))
-                        .put("model", Build.MANUFACTURER + " " + Build.MODEL).put("rate", Math.round(rate))
-                        .put("rows", a).toString().getBytes("UTF-8");
+                JSONArray fa = new JSONArray();
+                for (double[] f : quarters)
+                    if (nowMs - (long) (f[0] * 1000) - 250 <= FAST_MAX_AGE_MS) fa.put(new JSONArray().put(f[0]).put(f[1]));
+                if (a.length() == 0 && fa.length() == 0) continue;
+                JSONObject jo = new JSONObject().put("dev", p.getString("name", "office-phone"))
+                        .put("model", Build.MANUFACTURER + " " + Build.MODEL).put("rate", Math.round(rate)).put("rows", a);
+                if (fa.length() > 0) jo.put("fast", fa);
+                byte[] body = jo.toString().getBytes("UTF-8");
                 HttpURLConnection c = (HttpURLConnection) new URL(p.getString("url", "http://192.168.4.34:8768/remote")).openConnection();
                 c.setConnectTimeout(3000); c.setReadTimeout(5000);
                 c.setRequestMethod("POST"); c.setDoOutput(true);
