@@ -346,6 +346,12 @@ Galaxy S7 edge (Android 8).
 - **Room temperatures** (`Data.temps`, config `"sensors"`, Kitchen Home's format): `"192.168.4.34"` is a Pi serving
   `:8765/reading` (Office, Bedroom by default); `"ha:living_room=+1.4"` reads Home Assistant's
   `sensor.living_room_temperature`/`_humidity`, which needs `"ha_url"` and `"ha_token"` in the TV's config.json.
+- **In Home Assistant too**: `app/living-room-tv/publish-ha.sh` (run on the HA host) copies `ha.html`, `rain.html`
+  and `sky.js` to HA's `www/tv/`, so they open at `/local/tv/ha.html` and `/local/tv/rain.html` inside an iframe card.
+  There, `native-web.js` stands in for the app's Native bridge: entity states and history come from the parent HA
+  page (same origin, already signed in), LAX and rain from `/local/lax/state.json` and `/local/rain/data.json`, the
+  weather from Open-Meteo at HA's home location. On the TV the app's bridge exists and the file does nothing. The
+  home-assistant-config repo's **Screens** dashboard (`/home-screens`) has a tab for each.
 - **Setup** (the app's private settings live only on the TV, never in this public repo; see
   `app/living-room-tv/config.example.json`):
   ```sh
