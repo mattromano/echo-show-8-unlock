@@ -21,11 +21,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Quick light controls for the Hue rooms, as a panel on the right of the screen (the Lights tile on the home screen,
- * or POST /lights). Up/Down picks a room, Left/Right picks an action, OK runs it, Back closes. Each room row:
- * On/Off, dimmer, brighter, Bright, Movie, Night, then the room's saved Hue scenes. Talks to the bridge directly.
+ * The Home panel on the right of the screen: the star button on the remote (KeyService), the Home tile, or
+ * POST /home. Lights: each Hue room in config "rooms" (On/Off, dimmer, brighter, Bright, Movie, Night, then the room's
+ * saved Hue scenes, via the bridge directly). Earthquakes: the seismograph's state and the latest quake (desk-sense).
+ * Up/Down picks a row, Left/Right an action, OK runs it, Back or star closes.
  */
-public class LightsActivity extends Activity {
+public class HomeActivity extends Activity {
+    static volatile HomeActivity current;            // while open, for KeyService (star toggles the panel)
     private LinearLayout list;
     private final Map<String, TextView> status = new HashMap<>();
     private final Map<String, Boolean> on = new HashMap<>();
@@ -45,7 +47,7 @@ public class LightsActivity extends Activity {
         bg.setCornerRadii(new float[]{dp(24), dp(24), 0, 0, 0, 0, dp(24), dp(24)});
         panel.setBackground(bg);
         TextView title = new TextView(this);
-        title.setText("Lights");
+        title.setText("Home");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
         title.setTextColor(0xFFFFFFFF);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -79,14 +81,59 @@ public class LightsActivity extends Activity {
                 String id = rooms.getJSONObject(i).getString("id");
                 scenes.put(id, Hue.scenes(this, id));
             }
-            runOnUiThread(() -> build(rooms, scenes));
+            String st = null, q = null;
+            try { st = Net.request("GET", Config.deskUrl(this) + "/status", null, 3000); } catch (Exception ignored) { }
+            try { q = Net.request("GET", Config.deskUrl(this) + "/quakes/latest", null, 3000); } catch (Exception ignored) { }
+            final String status = st, quake = q;
+            runOnUiThread(() -> { build(rooms, scenes); quakes(status, quake); });
         } catch (Exception e) {
             runOnUiThread(() -> note("Can't reach the Hue bridge (" + e.getMessage() + ")."));
         }
     }
 
+    private void section(String s) {
+        TextView t = new TextView(this);
+        t.setText(s.toUpperCase());
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setLetterSpacing(0.12f);
+        t.setTextColor(0x999AA0A6);
+        t.setPadding(0, dp(22), 0, 0);
+        list.addView(t);
+    }
+
+    /** The Earthquakes section: seismograph state and the latest checked quake. */
+    private void quakes(String status, String quake) {
+        section("Earthquakes");
+        StringBuilder sb = new StringBuilder();
+        try {
+            JSONObject s = new JSONObject(status);
+            double pk = s.optDouble("minute_peak_mg");
+            sb.append(pk < 4 ? "Quiet" : "Shaking").append(String.format(java.util.Locale.US, " · %.1f mg peak this minute", pk));
+        } catch (Exception e) { sb.append("Office Pi not answering"); }
+        try {
+            JSONObject q = new JSONObject(quake);
+            if (q.has("mag")) {
+                long ago = Math.round((System.currentTimeMillis() / 1000.0 - q.optDouble("time")) / 60);
+                sb.append(String.format(java.util.Locale.US, "\nLatest: M%.2f · %s · %s", q.optDouble("mag"), q.optString("place"),
+                        ago < 120 ? ago + " min ago" : ago < 2880 ? Math.round(ago / 60.0) + " h ago" : Math.round(ago / 1440.0) + " d ago"));
+                if ("felt".equals(q.optString("verdict"))) sb.append(" · felt here");
+            }
+        } catch (Exception ignored) { }
+        TextView t = new TextView(this);
+        t.setText(sb.toString());
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        t.setTextColor(0xDDFFFFFF);
+        t.setLineSpacing(0, 1.2f);
+        t.setPadding(0, dp(8), 0, 0);
+        list.addView(t);
+    }
+
+    @Override protected void onResume() { super.onResume(); current = this; }
+    @Override protected void onPause() { if (current == this) current = null; super.onPause(); }
+
     private void build(JSONArray rooms, Map<String, JSONArray> scenes) {
         list.removeAllViews();
+        section("Lights");
         View first = null;
         for (int i = 0; i < rooms.length(); i++) {
             JSONObject r = rooms.optJSONObject(i);

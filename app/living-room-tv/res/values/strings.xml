@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keys_desc">Star button opens the Home panel or closes an alert; Back closes an alert. Other buttons are not touched.</string>
+</resources>

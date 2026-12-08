@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.livingroomtv"
-    android:versionCode="1"
-    android:versionName="0.1.0">
+    android:versionCode="2"
+    android:versionName="0.2.0">
 
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28" />
 
@@ -15,15 +15,15 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
-        android:label="Lights"
+        android:label="Home"
         android:icon="@drawable/ic_launcher"
         android:banner="@drawable/banner"
         android:usesCleartextTraffic="true"
         android:allowBackup="false">
 
-        <!-- The Lights panel: a tile on the Google TV home screen -->
+        <!-- The Home panel (lights, earthquakes): the star button, or a tile on the Google TV home screen -->
         <activity
-            android:name=".LightsActivity"
+            android:name=".HomeActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:excludeFromRecents="true"
@@ -44,6 +44,18 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Remote buttons: star opens Home / closes alerts, Back closes alerts (enabled with adb, see README) -->
+        <service
+            android:name=".KeyService"
+            android:exported="true"
+            android:label="Home button"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/keys" />
+        </service>
 
         <!-- Screensaver: the home dashboard -->
         <service

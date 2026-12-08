@@ -23,7 +23,7 @@ import java.nio.charset.StandardCharsets;
  * Always-on part of the app (foreground service, started on boot and by the Lights tile / screensaver):
  *  - a tiny HTTP server on config "port" (8771):
  *      POST /notify {"title", "message", "priority": "high"|"normal", "seconds"}  -> on-screen card over anything
- *      POST /lights                                                             -> opens the Lights panel
+ *      POST /lights                                                             -> opens the Home panel (/lights too)
  *      GET  /status
  *  - the desk-sense quake alert, long-polled like Kitchen Home's QuakeWatcher (/alert?wait=25&have=id:rev): a new
  *    alert shows a card over whatever is playing within milliseconds, and each update (stations, LAX distance,
@@ -102,11 +102,11 @@ public class HubService extends Service {
                 JSONObject j = new JSONObject(new String(body, 0, n, StandardCharsets.UTF_8));
                 boolean high = "high".equals(j.optString("priority"));
                 Overlay.notify(j.optString("title", ""), j.optString("message", ""), high, j.optInt("seconds", high ? 30 : 10));
-            } else if (method.equals("POST") && path.equals("/lights")) {
-                startActivity(new Intent(this, LightsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } else if (method.equals("POST") && (path.equals("/home") || path.equals("/lights"))) {
+                startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } else if (method.equals("GET") && path.equals("/status")) {
                 out.put("version", getPackageManager().getPackageInfo(getPackageName(), 0).versionName)
-                        .put("overlay", android.provider.Settings.canDrawOverlays(this));
+                        .put("overlay", android.provider.Settings.canDrawOverlays(this)).put("cards", Overlay.anyShowing());
             } else {
                 code = 404; out = new JSONObject().put("error", "not found");
             }

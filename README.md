@@ -281,12 +281,18 @@ Galaxy S7 edge (Android 8).
 
 ## 11. Living Room TV (Google TV: lights, alerts, dashboard screensaver)
 
-`app/living-room-tv` (`com.livingroomtv`, shows as **Lights**) on the onn 4K Plus (Android 14) in the living room:
+`app/living-room-tv` (`com.livingroomtv`, shows as **Home**) on the onn 4K Plus (Android 14) in the living room:
 
-- **Lights panel.** The Lights tile on the home screen opens a panel on the right: each Hue room with its state, then
-  On/Off, dimmer, brighter, Bright, Movie, Night and the room's saved Hue scenes. Up/Down picks a room, Left/Right an
-  action, OK runs it, Back closes. It talks to the Hue bridge's local API directly (about 0.1 s, works without Home
-  Assistant). `POST http://<tv>:8771/lights` opens it too.
+- **Home panel.** The **star button** on the remote (or the Home tile, or `POST http://<tv>:8771/home`) opens a panel
+  on the right. Lights: each Hue room in `rooms` with its state, then On/Off, dimmer, brighter, Bright, Movie, Night
+  and the room's saved Hue scenes, via the Hue bridge's local API (about 0.1 s, works without Home Assistant).
+  Earthquakes: the seismograph's state and the latest quake. Up/Down picks a row, Left/Right an action, OK runs it,
+  Back or star closes.
+- **Remote buttons.** `KeyService`, an accessibility service that only filters key presses: star closes any alert or
+  notification card that is up, otherwise opens or closes the Home panel; Back closes a card while one is up and
+  otherwise works as usual. Star is `KEYCODE_MACRO_1` (313); set `"home_key"` in config.json to use another keycode
+  (`adb logcat -s LRTV.key` prints every press). Keys sent with `adb shell input keyevent` don't pass through
+  accessibility filters, so test with a real press or a virtual device (`adb shell uinput -`).
 - **Notifications.** A foreground service listens on port 8771: `POST /notify {"title", "message", "priority":
   "high"|"normal", "seconds"}` draws a card over whatever is playing (normal: bottom-right, 10 s; high: top-centre,
   amber edge, 30 s). Cards never take focus, so the remote keeps driving the app underneath. Home Assistant's
@@ -299,12 +305,15 @@ Galaxy S7 edge (Android 8).
 - **Setup** (the app's private settings live only on the TV, never in this public repo; see
   `app/living-room-tv/config.example.json`):
   ```sh
-  APP=living-room-tv ACTIVITY=.LightsActivity scripts/build-kitchen-home.sh --install <tv-ip>
+  APP=living-room-tv ACTIVITY=.HomeActivity scripts/build-kitchen-home.sh --install <tv-ip>
   adb shell mkdir -p /sdcard/Android/data/com.livingroomtv/files
   adb push config.json /sdcard/Android/data/com.livingroomtv/files/config.json   # Hue host + key, lat/lon, rooms
   adb shell appops set com.livingroomtv SYSTEM_ALERT_WINDOW allow                    # draw over other apps
   adb shell settings put secure screensaver_components com.livingroomtv/.DashDream
   adb shell am broadcast -n com.livingroomtv/.BootReceiver                           # start the service now
+  # star / Back buttons: add KeyService to the enabled accessibility services, keeping any that are already there
+  adb shell settings put secure enabled_accessibility_services "$(adb shell settings get secure enabled_accessibility_services | tr -d ''):com.livingroomtv/com.livingroomtv.KeyService"
+  adb shell settings put secure accessibility_enabled 1
   ```
   Undo the screensaver with `adb shell settings delete secure screensaver_components` (back to Google's).
   Google TV can't take screenshots of itself (blank); `screenrecord` works for checking the overlays.

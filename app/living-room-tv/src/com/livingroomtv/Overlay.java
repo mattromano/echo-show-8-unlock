@@ -24,7 +24,8 @@ import java.util.Locale;
 
 /**
  * Cards drawn over whatever is on screen (needs "display over other apps", granted with adb appops).
- * They never take focus or touch, so the remote keeps driving the app underneath; they go away by themselves.
+ * They never take focus or touch, so the remote keeps driving the app underneath; they go away by themselves, or
+ * with the star or Back button (KeyService).
  *  - normal notification: bottom-right, 10 s
  *  - high priority: top-centre, larger, amber edge, 30 s
  *  - quake alert: centre, updated in place as desk-sense refines it; gone 2 min after the last update (withdrawn: 15 s)
@@ -102,6 +103,15 @@ final class Overlay {
                 ui.postDelayed(hideNormal, Math.max(3, seconds) * 1000L);
             }
         });
+    }
+
+    /** Any card up? (KeyService: star / Back close them.) Main thread. */
+    static boolean anyShowing() { return normal != null || high != null || quake != null; }
+
+    /** Close every card now (star or Back on the remote). */
+    static void dismissAll() {
+        ui.removeCallbacks(hideNormal); ui.removeCallbacks(hideHigh); ui.removeCallbacks(hideQuake);
+        normal = remove(normal); high = remove(high); quake = remove(quake);
     }
 
     /** desk-sense cleared the alert it was showing. */
