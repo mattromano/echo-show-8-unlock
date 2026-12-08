@@ -9,7 +9,8 @@ import org.json.JSONObject;
 
 /**
  * The screensaver: a home dashboard (assets/dash.html) laid out like Kitchen Home on the Echo Show 8 - photo
- * background, clock, quote of the day, weather and room temperatures, the Hue rooms, and LAX south-runway takeoffs.
+ * background (a living sky that follows the time of day and the weather, or Bing photos with config "background":
+ * "photos"), clock, quote of the day, weather and room temperatures, the Hue rooms, and LAX south-runway takeoffs.
  * The page asks for data through Native.load(kind) and gets it back in window.onNative(kind, json) (see Data); the
  * Hue key, any Home Assistant token and the home location stay on the Java side.
  * Set it with: adb shell settings put secure screensaver_components com.livingroomtv/.DashDream
@@ -56,6 +57,7 @@ public class DashDream extends DreamService {
                         case "lax": out = Data.lax(DashDream.this); break;
                         case "photos": out = Data.photos().toString(); break;
                         case "calendar": out = Data.calendar(DashDream.this); break;
+                        case "prefs": out = new JSONObject().put("background", Config.str(DashDream.this, "background", "sky")).toString(); break;
                         default: out = "null";
                     }
                 } catch (Exception e) {

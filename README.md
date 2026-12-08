@@ -300,8 +300,10 @@ Galaxy S7 edge (Android 8).
 - **Quake alerts.** The same service long-polls desk-sense's `/alert` like Kitchen Home, so the card appears within
   milliseconds of the Office Pi's alert and fills in with stations, LAX distance and USGS. Alerts older than 3 min when
   first seen, and withdrawn ones, aren't shown.
-- **Screensaver.** `DashDream` is laid out like Kitchen Home on the Echo Show 8, minus the app tiles and media. Left:
-  Bing photo background, clock, the Office Pi's quote of the day, the calendar (config `"calendars"`, the same
+- **Screensaver.** `DashDream` is laid out like Kitchen Home on the Echo Show 8, minus the app tiles and media.
+  Background: a living sky (`assets/sky.js`) whose colour follows the sun from dawn through golden hour to night,
+  with the sun or moon on its arc, clouds by the current cloud cover, rain or snow falling, fog, lightning in
+  thunderstorms and stars on clear nights; config `"background": "photos"` switches to Bing photos. Left: clock, the Office Pi's quote of the day, the calendar (config `"calendars"`, the same
   `[{name, url, color}]` private iCal links as Kitchen Home, parsed by `assets/ical.js`, a copy of Kitchen Home's
   parser), the lights. Right: weather with a 5-day strip and room temperatures, and a LAX south-runway panel from
   `lax-runways` and `lax-spotter`: today's 25L/25R takeoffs, heavies, go-arounds against the typical rate, east/west

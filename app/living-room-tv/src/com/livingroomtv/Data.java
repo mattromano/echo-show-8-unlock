@@ -27,8 +27,8 @@ final class Data {
         if (!cfg.has("lat")) return "null";
         String ll = String.format(Locale.US, "latitude=%.2f&longitude=%.2f", cfg.optDouble("lat"), cfg.optDouble("lon"));
         return Net.request("GET", "https://api.open-meteo.com/v1/forecast?" + ll
-                + "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m"
-                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+                + "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,cloud_cover"
+                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
                 + "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=5", null, 8000);
     }
 

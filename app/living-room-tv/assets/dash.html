@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Screensaver dashboard (DashDream.java), laid out like Kitchen Home on the Echo Show 8 without the app tiles or
-     media. Left: clock, quote of the day, calendar, lights. Right: weather with room temperatures, and a LAX south-
+     media. Background: a living sky (sky.js: time of day + current weather), or Bing photos with config
+     "background": "photos". Left: clock, quote of the day, calendar, lights. Right: weather with room temperatures, and a LAX south-
      runway panel (today's numbers, flow, go-arounds, a live card while a 25L/25R departure is rolling or climbing out,
      special aircraft from lax-spotter, the latest takeoffs, top airlines). Data comes from Native.load(kind) ->
      window.onNative(kind, json); calendar feeds arrive as raw .ics and are parsed by ical.js. The layout drifts a
@@ -16,6 +17,8 @@
   .bg div { position: absolute; inset: -3%; background-size: cover; background-position: center; opacity: 0; transition: opacity 3s ease; }
   .bg div.show { opacity: 1; animation: kb 90s ease-in-out forwards; }
   @keyframes kb { from { transform: scale(1); } to { transform: scale(1.06) translate(-1%, -1%); } }
+  .sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .shade.sky-on { background: linear-gradient(90deg, rgba(0,0,0,.35), rgba(0,0,0,.08) 50%, rgba(0,0,0,.3)); }
   .shade { position: fixed; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.55), rgba(0,0,0,.25) 50%, rgba(0,0,0,.5)), rgba(0,0,0,.18); }
   #wrap { position: absolute; inset: 4vh 3vw; display: grid; grid-template-columns: 1fr 1.12fr; gap: 2.4vw; transition: transform 4s ease; }
   .col { display: flex; flex-direction: column; gap: 2vh; min-height: 0; }
@@ -92,8 +95,9 @@
 </style>
 </head>
 <body>
-<div class="bg" id="bg"><div></div><div></div></div>
-<div class="shade"></div>
+<canvas id="sky" class="sky"></canvas>
+<div class="bg hidden" id="bg"><div></div><div></div></div>
+<div class="shade" id="shade"></div>
 <div id="wrap">
   <div class="col">
     <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
@@ -119,6 +123,7 @@
   </div>
 </div>
 <script src="ical.js"></script>
+<script src="sky.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -152,9 +157,9 @@ function clock() {
   $('date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
-let photos = [], pi = 0, layer = 0;
+let photos = [], pi = 0, layer = 0, bgMode = 'sky';
 function nextPhoto() {
-  if (!photos.length) return;
+  if (!photos.length || bgMode !== 'photos') return;
   const url = photos[pi++ % photos.length].url, img = new Image();
   img.onload = () => {
     const ls = $('bg').children, a = ls[layer], b = ls[1 - layer];
@@ -244,8 +249,15 @@ function laxRender(d) {
 }
 
 window.onNative = (kind, d) => {
+  if (kind === 'prefs' && d) {
+    bgMode = d.background === 'photos' ? 'photos' : 'sky';
+    $('sky').classList.toggle('hidden', bgMode !== 'sky'); $('bg').classList.toggle('hidden', bgMode === 'sky');
+    $('shade').classList.toggle('sky-on', bgMode === 'sky');
+    if (bgMode === 'photos') { Native.load('photos'); setInterval(() => Native.load('photos'), 6 * 3600000); }
+  }
   if (kind === 'photos' && d && d.length) { const first = !photos.length; photos = d; if (first) nextPhoto(); }
   if (kind === 'weather' && d && d.current) {
+    Sky.weather(d);
     const c = d.current, dd = d.daily, [desc, icon] = wmo(c.weather_code, c.is_day);
     $('wx-i').innerHTML = ICONS[icon]; $('wx-t').textContent = Math.round(c.temperature_2m); $('wx-d').textContent = desc;
     $('wx-hl').textContent = `H ${Math.round(dd.temperature_2m_max[0])}°  L ${Math.round(dd.temperature_2m_min[0])}°`;
@@ -273,7 +285,8 @@ window.onNative = (kind, d) => {
 
 function poll(kind, ms) { Native.load(kind); setInterval(() => Native.load(kind), ms); }
 clock(); setInterval(clock, 1000);
-poll('photos', 6 * 3600000); setInterval(nextPhoto, 60000);
+Sky.start($('sky')); $('shade').classList.add('sky-on');
+Native.load('prefs'); setInterval(nextPhoto, 60000);
 poll('weather', 15 * 60000); poll('temps', 60000); poll('quote', 3600000); poll('rooms', 15000); poll('lax', 5000);
 poll('calendar', 10 * 60000); setInterval(calRender, 60000);
 let k = 0;
