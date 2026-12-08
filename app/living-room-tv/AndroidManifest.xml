@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.livingroomtv"
-    android:versionCode="6"
-    android:versionName="0.6.0">
+    android:versionCode="8"
+    android:versionName="0.8.0">
 
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28" />
 
@@ -34,6 +34,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The screensaver dashboard on demand (Home Assistant opens it when someone gets home) -->
+        <activity
+            android:name=".DashActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 
         <!-- Notification server (port 8771) + desk-sense quake watcher + overlays -->
         <service android:name=".HubService" android:exported="false" />

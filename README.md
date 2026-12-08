@@ -310,12 +310,26 @@ Galaxy S7 edge (Android 8).
   flow, a live card while a departure is rolling or climbing out, special aircraft (rare types, VIP, military), the
   latest takeoffs with airline logos, and today's top airlines. It drifts a little every minute. Alerts and
   notifications draw over it.
-- **Screensaver, Home Assistant version** (config `"layout": "ha"`): the Home dashboard's Tiles view as one screen
-  over the same living sky: clock and the dashboard's badges (home/away, outside, sunrise/sunset, internet, devices
-  online, rain, LAX today, next F1), then Home (weather, room temperatures, office pressure), Lights (brightness and
-  scene per room), Rain, Network, Devices (online dots, eero updates), LAX runways (with the latest takeoffs) and
-  Formula 1 (live session tiles during a race). `Native.ha(ids)` reads Home Assistant on the Java side and passes
+- **Screensaver, Home Assistant version** (config `"layout": "ha"`, `assets/ha.html`): everything on the Home
+  dashboard as one animated screen over the same living sky. Header: clock, weather now with a 24-hour temperature
+  curve and rain-chance bars, home/away with sunrise/sunset on a sun arc, and the dashboard's badges. LAX south
+  runways (most of the screen, refreshed every 6 s from `lax-runways`): the live departure (or the last one) with
+  airline logo, destination, aircraft and distance and altitude/speed/climb gauges; a climb-out radar with the
+  runways, the coast, live planes with trails and where recent departures were last seen; today's takeoffs as a ring
+  split by airline; 25R/25L, heavies, go-arounds against typical, the last hour's takeoffs, international flights
+  and longest trip; takeoffs per 5 minutes over the last hour; the latest departures; the hour's top destinations;
+  and go-arounds per day over the last 60 days. Right: climate (room gauges and 24 hours of history from Home
+  Assistant), lights as glowing bulbs, rain season against normal, network speed gauges, device dots, and a Formula 1
+  countdown (live session during a race). `Native.ha(ids)` reads Home Assistant on the Java side and passes
   only states, units and a short list of safe attributes to the page (no GPS from `person.*`, no token).
+- **Timing**: the screensaver starts after the system `screen_off_timeout` and the box sleeps at the secure
+  `sleep_timeout`, both counted from the last button press. Here: 5 minutes idle, then 45 minutes of dashboard
+  (`settings put system screen_off_timeout 300000`, `settings put secure sleep_timeout 3000000`).
+- **Dashboard on demand**: `DashActivity` shows the same page as an ordinary full-screen app (any button except
+  volume closes it), so Home Assistant can wake the TV into it: `am start -n com.livingroomtv/.DashActivity` over adb,
+  or `POST /dash` on port 8771. (Apps can't start the real screensaver without root; `cmd dreams start-dreaming`
+  needs root on Google TV 14.) It doesn't keep the screen on, so the screensaver takes over after the idle time.
+  The home-assistant-config repo's `packages/living_room_tv.yaml` does this when someone gets home.
 - **Room temperatures** (`Data.temps`, config `"sensors"`, Kitchen Home's format): `"192.168.4.34"` is a Pi serving
   `:8765/reading` (Office, Bedroom by default); `"ha:living_room=+1.4"` reads Home Assistant's
   `sensor.living_room_temperature`/`_humidity`, which needs `"ha_url"` and `"ha_token"` in the TV's config.json.
@@ -329,12 +343,11 @@ Galaxy S7 edge (Android 8).
   adb shell settings put secure screensaver_components com.livingroomtv/.DashDream
   adb shell am broadcast -n com.livingroomtv/.BootReceiver                           # start the service now
   # star / Back buttons: add KeyService to the enabled accessibility services, keeping any that are already there
-  adb shell settings put secure enabled_accessibility_services "$(adb shell settings get secure enabled_accessibility_services | tr -d '
-'):com.livingroomtv/com.livingroomtv.KeyService"
+  adb shell settings put secure enabled_accessibility_services "$(adb shell settings get secure enabled_accessibility_services | tr -d '\r\n'):com.livingroomtv/com.livingroomtv.KeyService"
   adb shell settings put secure accessibility_enabled 1
   ```
   Undo the screensaver with `adb shell settings delete secure screensaver_components` (back to Google's).
-  Google TV can't take screenshots of itself (blank); `screenrecord` works for checking the overlays.
+  `adb shell screencap -p /sdcard/s.png` captures the dashboard for checking it.
 
 ## Undo and recovery
 

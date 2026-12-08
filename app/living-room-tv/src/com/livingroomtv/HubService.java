@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
  * Always-on part of the app (foreground service, started on boot and by the Lights tile / screensaver):
  *  - a tiny HTTP server on config "port" (8771):
  *      POST /notify {"title", "message", "priority": "high"|"normal", "seconds"}  -> on-screen card over anything
+ *      POST /dash                                                               -> shows the screensaver dashboard
  *      POST /lights                                                             -> opens the Home panel (/lights too)
  *      GET  /status
  *  - the desk-sense quake alert, long-polled like Kitchen Home's QuakeWatcher (/alert?wait=25&have=id:rev): a new
@@ -102,6 +103,8 @@ public class HubService extends Service {
                 JSONObject j = new JSONObject(new String(body, 0, n, StandardCharsets.UTF_8));
                 boolean high = "high".equals(j.optString("priority"));
                 Overlay.notify(j.optString("title", ""), j.optString("message", ""), high, j.optInt("seconds", high ? 30 : 10));
+            } else if (method.equals("POST") && path.equals("/dash")) {
+                startActivity(new Intent(this, DashActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } else if (method.equals("POST") && (path.equals("/home") || path.equals("/lights"))) {
                 startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } else if (method.equals("GET") && path.equals("/status")) {

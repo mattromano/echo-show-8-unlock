@@ -29,6 +29,7 @@ final class Data {
         return Net.request("GET", "https://api.open-meteo.com/v1/forecast?" + ll
                 + "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,cloud_cover"
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
+                + "&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=24"
                 + "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=5", null, 8000);
     }
 
@@ -131,6 +132,51 @@ final class Data {
                     .put("n", a.optString("friendly_name", id)).put("a", keep));
         }
         return out.toString();
+    }
+
+    /** lax-runways' whole state.json (local, public data): the HA layout's charts use today, recent and goAroundStats. */
+    static String laxRaw(Context c) throws Exception {
+        return Net.request("GET", Config.str(c, "lax_url", "http://192.168.4.98:8771") + "/state.json", null, 5000);
+    }
+
+    /** {entity_id: [[epoch_s, value], ...]} over the last `hours`, at most ~60 points each (Home Assistant history). */
+    static String history(Context c, JSONArray ids, int hours) throws Exception {
+        JSONObject cfg = Config.get(c);
+        String url = cfg.optString("ha_url", ""), tok = cfg.optString("ha_token", "");
+        if (url.isEmpty() || tok.isEmpty() || ids.length() == 0) return "null";
+        java.text.SimpleDateFormat iso = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+        iso.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        StringBuilder f = new StringBuilder();
+        for (int i = 0; i < ids.length(); i++) f.append(i > 0 ? "," : "").append(ids.optString(i));
+        String start = iso.format(new java.util.Date(System.currentTimeMillis() - hours * 3600_000L));
+        JSONArray all = new JSONArray(Net.request("GET", url + "/api/history/period/" + start + "?filter_entity_id=" + f
+                + "&minimal_response&no_attributes", null, 10000, tok));
+        JSONObject out = new JSONObject();
+        for (int i = 0; i < all.length(); i++) {
+            JSONArray series = all.getJSONArray(i);
+            if (series.length() == 0) continue;
+            String id = series.getJSONObject(0).optString("entity_id");
+            JSONArray pts = new JSONArray();
+            int step = Math.max(1, series.length() / 60);
+            for (int k = 0; k < series.length(); k += step) {
+                JSONObject p = series.getJSONObject(k);
+                try {
+                    double v = Double.parseDouble(p.optString("state"));
+                    String t = p.optString("last_changed", p.optString("last_updated"));
+                    pts.put(new JSONArray().put(parseIso(t)).put(Math.round(v * 10) / 10.0));
+                } catch (Exception ignored) { }
+            }
+            out.put(id, pts);
+        }
+        return out.toString();
+    }
+
+    private static long parseIso(String t) {
+        try {
+            String s = t.replaceFirst("\\.\\d+", "").replace("+00:00", "Z");
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX", Locale.US);
+            return f.parse(s).getTime() / 1000;
+        } catch (Exception e) { return 0; }
     }
 
     /** [{name, color, ics}] for each feed in config "calendars"; a feed that fails is left out. */
