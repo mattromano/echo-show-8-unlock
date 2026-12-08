@@ -9,8 +9,7 @@
        LAX      live (or last) departure with altitude/speed/climb gauges, a climb-out radar (runways, coast, live
                 planes with trails, recent departures), today's takeoffs as a ring split by airline, takeoffs per 5 min
                 over the last hour, the latest departures, top destinations, go-arounds over the last 60 days
-       right    climate (room rings + 24 h history), lights (glowing bulbs), rain (season vs normal), network
-                (speed gauges), devices (pulsing dots), Formula 1 (countdown ring / live session)
+       right    climate: a big gauge per room (humidity, 24 h range, 3 h trend) and 24 hours of history
      Data: Native.ha(ids) -> onNative("ha"), Native.load(kind) -> onNative(kind) for weather, temps, history, laxraw.
      The Java side filters Home Assistant to states and safe attributes (no GPS, no token). Drifts every minute. -->
 <style>
@@ -23,7 +22,7 @@
   #wrap { position: absolute; inset: 2.6vh 2vw; display: grid; grid-template-rows: auto 1fr; gap: 1.8vh; transition: transform 4s ease; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 2.2vh; padding: 1.5vh 1vw; box-shadow: 0 1vh 3vh rgba(0,0,0,.25);
           min-height: 0; overflow: hidden; position: relative; }
-  .h { display: flex; align-items: center; gap: .6vw; font-size: 1.75vh; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .h { display: flex; align-items: center; gap: .6vw; font-size: 2.1vh; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
   .h i { width: .8vh; height: .8vh; border-radius: 50%; background: var(--c); box-shadow: 0 0 1vh var(--c); }
   .h em { margin-left: auto; font-style: normal; letter-spacing: 0; text-transform: none; }
   .muted { color: var(--muted); } .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
@@ -51,8 +50,8 @@
   .badge span { color: var(--muted); margin-right: .35vw; }
 
   /* main */
-  main { display: grid; grid-template-columns: 1.32fr 1fr; gap: 1.2vw; min-height: 0; }
-  .lax { display: grid; grid-template-columns: 1.15fr 1fr; grid-template-rows: auto auto minmax(0, 1.25fr) minmax(0, 1fr) auto; gap: 1.2vh 1vw; padding: 1.6vh 1.1vw; --c: var(--amber); }
+  main { display: grid; grid-template-columns: 1.85fr 1fr; gap: 1.2vw; min-height: 0; }
+  .lax { display: grid; grid-template-columns: 1fr 1.05fr 1.15fr; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 1.2vh 1vw; padding: 1.6vh 1.1vw; --c: var(--amber); }
   .lax > .h { grid-column: 1 / -1; }
   .flow { font-size: 1.55vh; padding: .35vh .8vw; border-radius: 99px; background: rgba(255,166,61,.16); color: #ffd39a; }
   .flow.east { background: rgba(63,208,212,.16); color: #a6eef0; }
@@ -61,78 +60,57 @@
   .live::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.08), transparent); transform: translateX(-100%); animation: sweep 3.5s linear infinite; }
   @keyframes sweep { to { transform: translateX(100%); } }
   .live.idle { background: var(--tile); border-color: var(--line); } .live.idle::before { display: none; }
-  .tag { font-size: 1.45vh; font-weight: 600; letter-spacing: .12em; color: var(--amber); white-space: nowrap; }
+  .tag { font-size: 1.7vh; font-weight: 600; letter-spacing: .12em; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live .id { min-width: 0; }
   .live.idle .tag { color: var(--muted); }
-  .live .id b { font-size: 3.9vh; font-weight: 600; line-height: 1.05; display: block; letter-spacing: -.01em; white-space: nowrap; }
-  .live .id span { font-size: 1.7vh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
-  .live .rt { font-size: 2.2vh; min-width: 0; } .live .rt b { font-weight: 600; } .live .rt span { display: block; font-size: 1.55vh; color: var(--muted); margin-top: .3vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .logo { width: 12vh; height: 4.6vh; object-fit: contain; background: #fff; border-radius: .9vh; padding: .35vh .5vw; display: block; }
+  .live .id b { font-size: 4.8vh; font-weight: 600; line-height: 1.05; display: block; letter-spacing: -.01em; white-space: nowrap; }
+  .live .id span { font-size: 2vh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .live .rt { font-size: 2.8vh; min-width: 0; } .live .rt b { font-weight: 600; } .live .rt span { display: block; font-size: 1.85vh; color: var(--muted); margin-top: .3vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .logo { width: 14vh; height: 5.4vh; object-fit: contain; background: #fff; border-radius: .9vh; padding: .35vh .5vw; display: block; }
   .logo.t { display: grid; place-items: center; background: #283246; color: var(--text); font-weight: 700; font-size: 1.9vh; }
-  .logo.sm { width: 6.4vh; height: 2.5vh; border-radius: .5vh; padding: .15vh .25vw; font-size: 1.2vh; }
+  .logo.sm { width: 8.4vh; height: 3.2vh; border-radius: .5vh; padding: .15vh .25vw; font-size: 1.2vh; }
   .gauges { display: flex; gap: .5vw; }
-  .gauges svg { width: 7.4vh; height: 7.4vh; display: block; }
-  .radar { position: relative; border-radius: 1.6vh; overflow: hidden; background: radial-gradient(ellipse at 62% 55%, rgba(30,60,90,.55), rgba(5,10,18,.8)); border: 1px solid var(--line); min-height: 0; grid-row: span 2; }
+  .gauges svg { width: 9.6vh; height: 9.6vh; display: block; }
+  .radar { position: relative; border-radius: 1.6vh; overflow: hidden; background: radial-gradient(ellipse at 62% 55%, rgba(30,60,90,.55), rgba(5,10,18,.8)); border: 1px solid var(--line); min-height: 0; }
   .radar svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .radar .cap { position: absolute; left: .8vw; top: .7vh; font-size: 1.4vh; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; z-index: 1; }
+  .radar .cap { position: absolute; left: .8vw; top: .7vh; font-size: 1.7vh; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; z-index: 1; }
   .ringbox { display: grid; grid-template-columns: auto 1fr; gap: .9vw; align-items: center; min-height: 0; }
-  .ringbox svg { width: 14vh; height: 14vh; }
-  .legend { display: grid; gap: .4vh; font-size: 1.55vh; min-width: 0; }
+  .ringbox svg { width: 15vh; height: 15vh; }
+  .legend { display: grid; gap: .45vh; font-size: 1.8vh; min-width: 0; }
   .legend div { display: flex; align-items: center; gap: .45vw; white-space: nowrap; overflow: hidden; }
-  .legend i { width: 1vh; height: 1vh; border-radius: .3vh; flex: none; } .legend b { margin-left: auto; font-weight: 500; font-variant-numeric: tabular-nums; }
-  .minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5vw; }
-  .mini { background: var(--tile); border-radius: 1.2vh; padding: .6vh .55vw; min-width: 0; }
-  .mini span { display: block; font-size: 1.3vh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mini b { font-size: 2.5vh; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .mini small { font-size: 1.3vh; color: var(--muted); margin-left: .25vw; font-weight: 400; }
-  .bars { width: 100%; height: 5.6vh; display: block; }
+  .legend i { width: 1.3vh; height: 1.3vh; border-radius: .3vh; flex: none; } .legend b { margin-left: auto; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .minis { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5vw; }
+  .mini { background: var(--tile); border-radius: 1.2vh; padding: .9vh .7vw; min-width: 0; }
+  .mini span { display: block; font-size: 1.6vh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini b { font-size: 3.4vh; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mini small { font-size: 1.6vh; color: var(--muted); margin-left: .25vw; font-weight: 400; }
+  .bars { width: 100%; height: 7vh; display: block; }
   .rightlax { display: flex; flex-direction: column; gap: .9vh; min-height: 0; }
   .list { min-height: 0; overflow: hidden; -webkit-mask-image: linear-gradient(#000 80%, transparent); }
-  .row { display: grid; grid-template-columns: 6.4vh 5.4vw minmax(0, 1fr) auto auto; gap: .7vw; align-items: center; font-size: 1.75vh; padding: .45vh 0; border-top: 1px solid var(--line); animation: rowin .6s ease both; }
+  .row { display: grid; grid-template-columns: 8.4vh minmax(0, 1fr) auto; gap: .8vw; align-items: center; font-size: 2.25vh; padding: .55vh 0; border-top: 1px solid var(--line); animation: rowin .6s ease both; }
   .row:first-child { border-top: 0; }
   @keyframes rowin { from { opacity: 0; transform: translateY(-.6vh); } }
-  .row b { font-weight: 500; white-space: nowrap; } .row .w { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .row .w i { font-style: normal; color: var(--muted); }
-  .row .mi { font-size: 1.45vh; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .row .a { font-size: 1.45vh; color: var(--muted); min-width: 2.6vw; text-align: right; font-variant-numeric: tabular-nums; }
-  .hv { font-size: 1.15vh; font-weight: 600; letter-spacing: .08em; color: #ffd39a; background: rgba(255,166,61,.18); border-radius: .5vh; padding: .1vh .35vw; margin-left: .3vw; }
-  .chips { display: flex; flex-wrap: wrap; gap: .4vw; max-height: 5.6vh; overflow: hidden; }
-  .chip { font-size: 1.45vh; padding: .3vh .65vw; border-radius: 99px; background: var(--tile); white-space: nowrap; }
+  .row b { font-weight: 500; white-space: nowrap; } .row .w { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .row .w i { font-style: normal; color: var(--muted); display: block; font-size: 1.7vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .mi { font-size: 1.8vh; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row .a { font-size: 1.8vh; color: var(--muted); min-width: 2.6vw; text-align: right; font-variant-numeric: tabular-nums; }
+  .hv { font-size: 1.4vh; font-weight: 600; letter-spacing: .08em; color: #ffd39a; background: rgba(255,166,61,.18); border-radius: .5vh; padding: .1vh .35vw; margin-left: .3vw; }
+  .chips { display: flex; flex-wrap: wrap; gap: .4vw; max-height: 7vh; overflow: hidden; }
+  .chip { font-size: 1.85vh; padding: .3vh .65vw; border-radius: 99px; background: var(--tile); white-space: nowrap; }
   .chip b { font-weight: 500; margin-left: .3vw; color: #ffd39a; }
   .foot { grid-column: 1 / -1; display: grid; grid-template-columns: .8fr 1.2fr 1fr; gap: 1vw; align-items: end; }
-  .spark { width: 100%; height: 4.2vh; display: block; }
-  .sub { font-size: 1.35vh; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-bottom: .4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .spark { width: 100%; height: 6vh; display: block; }
+  .sub { font-size: 1.6vh; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-bottom: .4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* right column */
-  .rcol { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1.25fr 1fr 1fr .62fr; gap: 1.2vh .9vw; min-height: 0; }
-  .climate { grid-column: 1 / -1; --c: var(--blue); display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto minmax(0, 1fr); gap: .6vh 1vw; }
-  .climate .h { grid-column: 1 / -1; }
-  .rings { display: flex; gap: .6vw; align-items: center; }
-  .rg { text-align: center; } .rg svg { width: 9.4vh; height: 9.4vh; display: block; } .rg span { font-size: 1.45vh; color: var(--muted); }
-  #hist { width: 100%; height: 100%; min-height: 0; }
-  .lights { --c: #ffd36b; } .rain { --c: var(--blue); } .net { --c: var(--ok); } .dev { --c: var(--violet); } .f1 { --c: var(--pink); }
-  .bulbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4vw; margin-top: .8vh; text-align: center; }
-  .bulb { position: relative; height: 6.6vh; display: grid; place-items: center; }
-  .bulb .glow { position: absolute; width: 7vh; height: 7vh; border-radius: 50%; background: radial-gradient(circle, rgba(255,211,107,var(--g)) 0%, rgba(255,211,107,0) 70%); animation: breathe 5s ease-in-out infinite; }
-  @keyframes breathe { 50% { transform: scale(1.14); opacity: .8; } }
-  .bulb svg { width: 4vh; height: 4vh; position: relative; }
-  .bname { font-size: 1.5vh; } .bval { font-size: 1.35vh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pb { margin-top: .8vh; } .pb .l { display: flex; justify-content: space-between; font-size: 1.5vh; gap: .5vw; } .pb .l span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pb .l b { font-weight: 500; }
-  .pb .tr { height: .9vh; border-radius: 1vh; background: rgba(255,255,255,.08); margin-top: .4vh; position: relative; overflow: hidden; }
-  .pb .tr i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1vh; background: linear-gradient(90deg, #3b82f6, #7fd3ff); }
-  .pb .tr u { position: absolute; top: 0; bottom: 0; width: .2vw; background: rgba(255,255,255,.8); }
-  .rainnow { font-size: 1.5vh; margin-top: .8vh; }
-  .speeds { display: flex; justify-content: space-around; margin-top: .3vh; }
-  .speeds svg { width: 8.6vh; height: 8.6vh; }
-  .netline { display: flex; justify-content: space-between; font-size: 1.45vh; color: var(--muted); gap: .4vw; } .netline b { color: var(--text); font-weight: 500; }
-  .netline span { white-space: nowrap; }
-  .dots { display: grid; grid-template-columns: 1fr 1fr; gap: .6vh .5vw; margin-top: .9vh; }
-  .dot { display: flex; align-items: center; gap: .45vw; font-size: 1.5vh; white-space: nowrap; overflow: hidden; }
-  .dot i { flex: none; width: .95vh; height: .95vh; border-radius: 50%; background: var(--ok); box-shadow: 0 0 .9vh var(--ok); animation: pulse 2.4s ease-in-out infinite; }
-  .dot.down i { background: var(--bad); box-shadow: 0 0 .9vh var(--bad); } .dot.na i { background: #5f6368; box-shadow: none; animation: none; }
-  @keyframes pulse { 50% { opacity: .45; } }
-  .f1box { display: grid; grid-template-columns: auto 1fr; gap: .9vw; align-items: center; }
-  .f1box svg { width: 7.6vh; height: 7.6vh; }
-  .f1box b { display: block; font-size: 2vh; font-weight: 500; } .f1box span { font-size: 1.45vh; color: var(--muted); display: block; margin-top: .2vh; }
-  .f1 { display: grid; grid-template-columns: auto 1fr; gap: 1vw; align-items: center; } .f1 .h { grid-column: 1 / -1; }
+  .rcol { display: grid; min-height: 0; }
+  .climate { --c: var(--blue); display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 1.4vh; padding: 2vh 1.4vw; }
+  .rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7vw; }
+  .rg { text-align: center; background: var(--tile); border-radius: 1.8vh; padding: 1.4vh .4vw 1.2vh; }
+  .rg svg { width: min(100%, 15vh); height: auto; aspect-ratio: 1; display: block; margin: 0 auto; }
+  .rg b { display: block; font-size: 2.5vh; font-weight: 500; margin-top: .2vh; }
+  .rg span { display: block; font-size: 1.65vh; color: var(--muted); margin-top: .4vh; line-height: 1.35; }
+  .histbox { position: relative; min-height: 0; }
+  #hist { position: absolute; inset: 0; width: 100%; height: 100%; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -165,12 +143,8 @@
       </div>
     </section>
     <section class="rcol">
-      <div class="card climate"><div class="h"><i></i>Climate<em id="pressure" class="muted"></em></div><div class="rings" id="rings"></div><svg id="hist" preserveAspectRatio="none" viewBox="0 0 300 100"></svg></div>
-      <div class="card lights"><div class="h"><i></i>Lights</div><div class="bulbs" id="bulbs"></div></div>
-      <div class="card rain"><div class="h"><i></i>Rain<em id="rain24" class="muted"></em></div><div id="rainbars"></div><div class="rainnow" id="rainnow"></div></div>
-      <div class="card net"><div class="h"><i></i>Network<em id="inet"></em></div><div class="speeds" id="speeds"></div><div class="netline" id="netline"></div></div>
-      <div class="card dev"><div class="h"><i></i>Devices<em id="devsum" class="muted"></em></div><div class="dots" id="dots"></div></div>
-      <div class="card f1" style="grid-column:1/-1"><div class="h"><i></i>Formula 1<em id="f1sub" class="muted"></em></div><div class="f1box" id="f1"></div></div>
+      <div class="card climate"><div class="h"><i></i>Climate<em id="pressure" class="muted"></em></div><div class="rings" id="rings"></div>
+        <div class="sub">Last 24 hours</div><div class="histbox"><svg id="hist"></svg></div></div>
     </section>
   </main>
 </div>
@@ -178,17 +152,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const IDS = ['weather.home', 'sensor.office_pressure', 'light.bedroom_bedroom', 'select.bedroom_bedroom_scene', 'light.office_office',
-  'select.office_office_scene', 'light.living_room_living_room', 'select.living_room_living_room_scene',
-  'sensor.rain_el_segundo_season', 'sensor.rain_el_segundo_24h', 'sensor.rain_stevenson_ranch_season', 'sensor.rain_stevenson_ranch_percent_of_normal',
-  'sensor.rain_el_segundo_rate_15m', 'sensor.el_segundo_yard_lightning_counter', 'sensor.el_segundo_yard_lightning_distance',
-  'sensor.home_network_status', 'sensor.home_network_connected_clients', 'sensor.home_network_download_speed', 'sensor.home_network_upload_speed',
-  'sensor.eero_office_status', 'sensor.eero_family_room_status', 'sensor.home_network_data_this_week', 'sensor.home_network_connected_guest_clients',
-  'binary_sensor.4gigpi_wireless_connected', 'binary_sensor.8gigapi_wireless_connected', 'binary_sensor.amazon_04cc23ce8_wireless_connected',
-  'binary_sensor.linux_wireless_connected', 'binary_sensor.hue_bridge_wired_connected', 'binary_sensor.mattpc2_wired_connected',
-  'update.eero_office_firmware', 'update.eero_family_room_firmware', 'sensor.lax_aircraft_tracked',
-  'sensor.f1_next_race', 'sensor.f1_last_race_results', 'binary_sensor.f1_race_week', 'sensor.f1_session_status', 'sensor.f1_track_status',
-  'sensor.f1_top_three_p1', 'sensor.f1_session_time_remaining', 'person.matt', 'sensor.sun_next_setting', 'sensor.sun_next_rising'];
+const IDS = ['sensor.office_pressure', 'sensor.rain_el_segundo_24h', 'sensor.lax_aircraft_tracked', 'person.matt', 'sensor.sun_next_setting', 'sensor.sun_next_rising'];
 const ICONS = {
   sun: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="12" fill="#f7c56b"/><g stroke="#f7c56b" stroke-width="4" stroke-linecap="round"><path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.6 13.6l5.7 5.7M44.7 44.7l5.7 5.7M13.6 50.4l5.7-5.7M44.7 19.3l5.7-5.7"/></g></svg>',
   moon: '<svg viewBox="0 0 64 64"><path d="M40 10a22 22 0 1 0 14 34A20 20 0 0 1 40 10z" fill="#c9d3e3"/></svg>',
@@ -282,16 +246,15 @@ function renderHeader() {
       + `<line x1="8" y1="52" x2="192" y2="52" stroke="rgba(255,255,255,.15)"/>`
       + (up ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="#ffd36b" style="filter:drop-shadow(0 0 5px #ffb35c)"/>` : `<path d="M100,40 a9,9 0 1 0 8,13 a7,7 0 0 1 -8,-13z" fill="#c9d3e3"/>`);
   }
-  const f1 = st('binary_sensor.f1_race_week'), days = f1 && f1.a.days_until_next_race;
-  const b = [['Internet', cap(val('sensor.home_network_status'))], ['Online', parseInt(val('sensor.home_network_connected_clients')) || null],
-    ['Rain 24h', num('sensor.rain_el_segundo_24h', 2) != null ? num('sensor.rain_el_segundo_24h', 2) + '"' : null],
-    ['LAX today', lax && lax.today ? lax.today.total : null], ['Next F1', days != null ? days + ' d' : null]];
+  const r24 = num('sensor.rain_el_segundo_24h', 2), near = parseInt(val('sensor.lax_aircraft_tracked'));
+  const b = [['LAX today', lax && lax.today ? lax.today.total : null], ['Aircraft nearby', isNaN(near) ? null : near],
+    ['Rain 24h', r24 ? r24 + '"' : null]];
   $('badges').innerHTML = b.filter((x) => x[1] != null).map(([k, v]) => `<div class="badge"><span>${k}</span>${esc(v)}</div>`).join('');
 }
 
 /* ---------- LAX ---------- */
 const LAX0 = [33.9425, -118.408];
-const CX = 228, CY = 150, proj = (lat, lon) => [CX + (lon - LAX0[1]) * 1840, CY - (lat - LAX0[0]) * 2210];   // ~17 px per km, west is left
+const CX = 182, CY = 150, proj = (lat, lon) => [CX + (lon - LAX0[1]) * 1840, CY - (lat - LAX0[0]) * 2210];   // ~17 px per km, west is left
 const RWY = { '25R': [[33.939881, -118.379794], [33.935556, -118.422089]], '25L': [[33.937371, -118.382700], [33.933659, -118.419074]],
   '24R': [[33.952112, -118.401954], [33.949119, -118.431187]], '24L': [[33.950470, -118.399063], [33.946820, -118.434693]] };
 const COAST = [[34.02, -118.5], [33.99, -118.475], [33.975, -118.457], [33.96, -118.448], [33.945, -118.443], [33.93, -118.437], [33.915, -118.427], [33.9, -118.419], [33.87, -118.41], [33.85, -118.402]];
@@ -379,9 +342,9 @@ function renderLax() {
     + (v ? `<text x="${i * 20 + 10}" y="${(55 - h).toFixed(1)}" text-anchor="middle" fill="#ffd39a" font-size="8">${v}</text>` : ''); }).join(''));
 
   const rec = south.filter((x) => x !== m).slice(0, 10);
-  put('list', rec.map((x, i) => { const o = (x.route || {}).other;
-    return `<div class="row" style="animation-delay:${i * 40}ms">${logo(x, 'sm')}<b>${esc(flight(x))}</b><span class="w">${o ? esc(o.municipality || o.name) : '—'} <i>· ${esc(x.typeName || x.type || '')}</i>${x.heavy ? '<span class="hv">HEAVY</span>' : ''}</span>`
-      + `<span class="mi">${x.miles ? x.miles.toLocaleString() + ' mi · ' : ''}${esc(x.runway)}</span><span class="a">${ago(x.start)}</span></div>`; }).join(''));
+  put('list', rec.slice(0, 9).map((x, i) => { const o = (x.route || {}).other;
+    return `<div class="row" style="animation-delay:${i * 40}ms">${logo(x, 'sm')}<span class="w"><b>${esc(flight(x))}</b> → ${o ? esc(o.municipality || o.name) : '—'}${x.heavy ? '<span class="hv">HEAVY</span>' : ''}`
+      + `<i>${esc([x.typeName || x.type, x.miles ? x.miles.toLocaleString() + ' mi' : '', 'RWY ' + x.runway].filter(Boolean).join(' · '))}</i></span><span class="a">${ago(x.start)}</span></div>`; }).join(''));
 
   const dc = {};
   hour.forEach((x) => { const o = (x.route || {}).other; if (o) { const k = o.municipality || o.name; dc[k] = (dc[k] || 0) + 1; } });
@@ -398,63 +361,40 @@ function renderLax() {
 
 /* ---------- right column ---------- */
 function renderRight() {
-  const cols = { 'Living room': '#ffa63d', Office: '#6fb3ff', Bedroom: '#b18cff' };
-  $('rings').innerHTML = temps.map((r) => { const c = cols[r.room] || '#5fd68f', f = Math.max(0, Math.min(1, (r.temp_f - 55) / 30));
-    return `<div class="rg">${gauge(f, c, r.temp_f.toFixed(1) + '°', r.humidity != null ? Math.round(r.humidity) + '% rh' : '', '')}<span>${esc(r.room)}</span></div>`; }).join('');
-  const series = [['sensor.living_room_temperature', '#ffa63d', 1.4], ['sensor.office_temperature', '#6fb3ff', 0], ['sensor.bedroom_temperature', '#b18cff', 0]];
-  const all = series.flatMap(([id, , off]) => (hist[id] || []).map((p) => [p[0], p[1] + off]));
+  const rooms = [['Living room', 'sensor.living_room_temperature', '#ffa63d', 1.4], ['Office', 'sensor.office_temperature', '#6fb3ff', 0],
+    ['Bedroom', 'sensor.bedroom_temperature', '#b18cff', 0]];
+  const series = (id, off) => (hist[id] || []).map((p) => [p[0], p[1] + off]);
+  $('rings').innerHTML = rooms.map(([room, id, c, off]) => {
+    const r = temps.find((t) => t.room === room); if (!r) return '';
+    const pts = series(id, off), ys = pts.map((p) => p[1]), f = Math.max(0, Math.min(1, (r.temp_f - 55) / 30));
+    const old = pts.filter((p) => p[0] <= Date.now() / 1000 - 3 * 3600).pop(), dt = old ? r.temp_f - old[1] : null;
+    const trend = dt == null ? '' : Math.abs(dt) < .4 ? '<br>steady' : (dt > 0 ? '<br>▲ ' : '<br>▼ ') + Math.abs(dt).toFixed(1) + '° / 3 h';
+    return `<div class="rg">${gauge(f, c, r.temp_f.toFixed(1) + '°', r.humidity != null ? Math.round(r.humidity) + '% humidity' : '', '')}<b style="color:${c}">${esc(room)}</b>`
+      + `<span>${ys.length ? `24 h ${Math.min(...ys).toFixed(0)}–${Math.max(...ys).toFixed(0)}°` : ''}${trend}</span></div>`;
+  }).join('');
+  const box = $('hist'), W = Math.max(200, box.clientWidth), H = Math.max(100, box.clientHeight), all = rooms.flatMap(([, id, , off]) => series(id, off));
   if (all.length > 4) {
-    const ys = all.map((p) => p[1]), xs = all.map((p) => p[0]), y0 = Math.floor(Math.min(...ys)) - 1, y1 = Math.ceil(Math.max(...ys)) + 1, x0 = Math.min(...xs), x1 = Math.max(...xs);
-    const X = (x) => 20 + (x - x0) / (x1 - x0 || 1) * 276, Y = (y) => 90 - (y - y0) / (y1 - y0 || 1) * 80;
-    let out = `<text x="0" y="12" fill="#8b98aa" font-size="9">${y1}°</text><text x="0" y="92" fill="#8b98aa" font-size="9">${y0}°</text>`
-      + `<text x="296" y="99" text-anchor="end" fill="#8b98aa" font-size="8">now</text><text x="22" y="99" fill="#8b98aa" font-size="8">24 h ago</text>`;
-    for (const [id, c, off] of series) {
-      const pts = (hist[id] || []).map((p) => [p[0], p[1] + off]); if (pts.length < 2) continue;
-      out += `<polyline points="${pts.map((p) => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}" stroke="${c}" stroke-width="1.8" fill="none" stroke-linejoin="round" style="filter:drop-shadow(0 0 2px ${c})"/>`;
+    const ys = all.map((p) => p[1]), y0 = Math.floor(Math.min(...ys)) - 1, y1 = Math.ceil(Math.max(...ys)) + 1, x1 = Date.now() / 1000, x0 = x1 - 86400;
+    const v = innerHeight / 100, fs = (1.75 * v).toFixed(1), L = 4.6 * v, B = 3.6 * v, X = (x) => L + (x - x0) / (x1 - x0) * (W - L - 8), Y = (y) => 10 + (y1 - y) / (y1 - y0 || 1) * (H - B - 10);
+    let out = '';
+    const step = y1 - y0 > 12 ? 4 : 2;
+    for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step)
+      out += `<line x1="${L}" x2="${W - 8}" y1="${Y(y).toFixed(1)}" y2="${Y(y).toFixed(1)}" stroke="rgba(255,255,255,.07)"/><text x="${(L - .8 * v).toFixed(1)}" y="${(Y(y) + .6 * v).toFixed(1)}" text-anchor="end" fill="#8b98aa" font-size="${fs}">${y}°</text>`;
+    const h0 = new Date(x0 * 1000); h0.setMinutes(0, 0, 0);
+    for (let t = h0.getTime() / 1000 + 3600; t < x1; t += 3600) {
+      const d = new Date(t * 1000); if (d.getHours() % 6) continue;
+      out += `<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="10" y2="${H - B}" stroke="rgba(255,255,255,.07)"/><text x="${X(t).toFixed(1)}" y="${(H - .7 * v).toFixed(1)}" text-anchor="middle" fill="#8b98aa" font-size="${fs}">${hr(t * 1000)}</text>`;
     }
-    $('hist').innerHTML = out;
+    for (const [, id, c, off] of rooms) {
+      const pts = series(id, off).filter((p) => p[0] >= x0); if (pts.length < 2) continue;
+      const d = pts.map((p, k) => (k ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ');
+      out += `<path d="${d}" stroke="${c}" stroke-width="${(.3 * v).toFixed(1)}" fill="none" stroke-linejoin="round" style="filter:drop-shadow(0 0 3px ${c})"/>`
+        + `<circle cx="${X(pts[pts.length - 1][0]).toFixed(1)}" cy="${Y(pts[pts.length - 1][1]).toFixed(1)}" r="${(.5 * v).toFixed(1)}" fill="${c}"/>`;
+    }
+    box.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    box.innerHTML = out;
   }
   const pr = num('sensor.office_pressure', 2); $('pressure').textContent = pr ? `${pr} inHg` : '';
-
-  $('bulbs').innerHTML = [['Living room', 'living_room_living_room'], ['Office', 'office_office'], ['Bedroom', 'bedroom_bedroom']].map(([n, k]) => {
-    const l = st('light.' + k), on = l && l.s === 'on', bri = on ? Math.max(1, Math.round((l.a.brightness || 0) / 2.55)) : 0, scene = val('select.' + k + '_scene');
-    const g = on ? (.25 + bri / 100 * .6).toFixed(2) : 0;
-    return `<div><div class="bulb" style="--g:${g}"><div class="glow"></div><svg viewBox="0 0 24 24"><path fill="${on ? '#ffd36b' : '#3a4354'}" d="M9 21h6v-1H9v1zm3-19a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg></div>`
-      + `<div class="bname">${n}</div><div class="bval">${!l || l.s === 'unavailable' ? 'unreachable' : on ? bri + '%' + (scene ? ' · ' + esc(scene) : '') : 'off'}</div></div>`;
-  }).join('');
-
-  const es = num('sensor.rain_el_segundo_season', 2), ss = num('sensor.rain_stevenson_ranch_season', 2), pct = num('sensor.rain_stevenson_ranch_percent_of_normal', 0);
-  const normalSS = ss && pct ? ss / (pct / 100) : null, scale = Math.max(12, (normalSS || 0) * 1.1, ss || 0, es || 0);
-  const pb = (label, v, normal) => `<div class="pb"><div class="l"><span>${label}</span><b>${v != null ? v + '"' : '—'}</b></div><div class="tr"><i style="width:${((v || 0) / scale * 100).toFixed(1)}%"></i>`
-    + (normal ? `<u style="left:${(normal / scale * 100).toFixed(1)}%"></u>` : '') + '</div></div>';
-  $('rainbars').innerHTML = pb('El Segundo · season', es) + pb(`Stevenson Ranch${pct != null ? ' · ' + pct + '% of normal' : ''}`, ss, normalSS);
-  const r24 = num('sensor.rain_el_segundo_24h', 2), rate = num('sensor.rain_el_segundo_rate_15m', 2), lc = num('sensor.el_segundo_yard_lightning_counter', 0);
-  $('rain24').textContent = r24 != null ? `${r24}" last 24 h` : '';
-  $('rainnow').innerHTML = (rate ? `<span class="warn">Raining now · ${rate} in/h</span>` : '<span class="muted">Dry right now</span>') + (lc ? ` · <span class="warn">⚡ ${lc} strikes</span>` : '');
-
-  const inet = val('sensor.home_network_status'), dl = num('sensor.home_network_download_speed', 0), ul = num('sensor.home_network_upload_speed', 0);
-  $('inet').innerHTML = `<span class="${inet === 'connected' ? 'ok' : 'bad'}">${esc(cap(inet) || '—')}</span>`;
-  const fmtS = (v) => v == null ? '–' : v >= 1000 ? (v / 1000).toFixed(1) : String(v), un = (v) => (v || 0) >= 1000 ? 'Gbit/s' : 'Mbit/s';
-  $('speeds').innerHTML = gauge((dl || 0) / 10000, '#5fd68f', fmtS(dl), un(dl), 'down') + gauge((ul || 0) / 10000, '#3fd0d4', fmtS(ul), un(ul), 'up');
-  const eo = val('sensor.eero_office_status'), ef = val('sensor.eero_family_room_status'), okE = eo === 'green' && ef === 'green';
-  $('netline').innerHTML = `<span><b>${parseInt(val('sensor.home_network_connected_clients')) || '–'}</b> online · <b>${parseInt(val('sensor.home_network_connected_guest_clients')) || 0}</b> guests</span>`
-    + `<span><b>${num('sensor.home_network_data_this_week', 0) || '–'}</b> GB/wk · eeros <b class="${okE ? 'ok' : 'warn'}">${okE ? 'ok' : esc(eo || '?')}</b></span>`;
-
-  const dev = [['Office Pi', '4gigpi_wireless'], ['Bedroom Pi', '8gigapi_wireless'], ['Echo Show 5', 'amazon_04cc23ce8_wireless'], ['Echo Show 8', 'linux_wireless'], ['Hue Bridge', 'hue_bridge_wired'], ['PC', 'mattpc2_wired']];
-  let upN = 0;
-  $('dots').innerHTML = dev.map(([n, k], i) => { const v = val('binary_sensor.' + k + '_connected'); if (v === 'on') upN++;
-    return `<div class="dot ${v === 'on' ? '' : v === 'off' ? 'down' : 'na'}"><i style="animation-delay:${i * .3}s"></i>${n}</div>`; }).join('');
-  const ups = ['update.eero_office_firmware', 'update.eero_family_room_firmware'].filter((id) => val(id) === 'on').length;
-  $('devsum').innerHTML = `${upN}/${dev.length} online${ups ? ` · <span class="warn">${ups} update${ups > 1 ? 's' : ''}</span>` : ''}`;
-
-  const nr = st('sensor.f1_next_race'), f1 = st('binary_sensor.f1_race_week'), days = f1 && f1.a.days_until_next_race, sess = val('sensor.f1_session_status');
-  const live = sess && !['finished', 'finalised', 'ended'].includes(sess);
-  $('f1sub').textContent = val('sensor.f1_last_race_results') ? `Last winner: ${val('sensor.f1_last_race_results')}` : '';
-  $('f1').innerHTML = live
-    ? `${gauge(1, '#ff6f91', esc(val('sensor.f1_track_status') || ''), 'track', '')}<div><b>${esc(cap(sess))} · P1 ${esc(val('sensor.f1_top_three_p1') || '–')}</b><span>${esc(val('sensor.f1_session_time_remaining') || '')} left</span></div>`
-    : `${gauge(days != null ? 1 - Math.min(1, days / 120) : 0, '#ff6f91', days != null ? days : '–', 'days', '')}`
-      + `<div><b>${esc(nr && nr.a.race_name ? nr.a.race_name : 'Next race')}</b><span>${nr && val('sensor.f1_next_race') ? new Date(val('sensor.f1_next_race')).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}${nr && nr.a.round ? ' · round ' + esc(nr.a.round) : ''}</span>`
-      + (f1 && f1.s === 'on' ? '<span class="warn">Race week</span>' : '') + '</div>';
 }
 
 window.onNative = (kind, d) => {

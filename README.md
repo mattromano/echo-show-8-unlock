@@ -310,17 +310,16 @@ Galaxy S7 edge (Android 8).
   flow, a live card while a departure is rolling or climbing out, special aircraft (rare types, VIP, military), the
   latest takeoffs with airline logos, and today's top airlines. It drifts a little every minute. Alerts and
   notifications draw over it.
-- **Screensaver, Home Assistant version** (config `"layout": "ha"`, `assets/ha.html`): everything on the Home
-  dashboard as one animated screen over the same living sky. Header: clock, weather now with a 24-hour temperature
+- **Screensaver, Home Assistant version** (config `"layout": "ha"`, `assets/ha.html`): the Home dashboard's
+  LAX and climate as one animated screen over the same living sky. Header: clock, weather now with a 24-hour temperature
   curve and rain-chance bars, home/away with sunrise/sunset on a sun arc, and the dashboard's badges. LAX south
   runways (most of the screen, refreshed every 6 s from `lax-runways`): the live departure (or the last one) with
   airline logo, destination, aircraft and distance and altitude/speed/climb gauges; a climb-out radar with the
   runways, the coast, live planes with trails and where recent departures were last seen; today's takeoffs as a ring
   split by airline; 25R/25L, heavies, go-arounds against typical, the last hour's takeoffs, international flights
   and longest trip; takeoffs per 5 minutes over the last hour; the latest departures; the hour's top destinations;
-  and go-arounds per day over the last 60 days. Right: climate (room gauges and 24 hours of history from Home
-  Assistant), lights as glowing bulbs, rain season against normal, network speed gauges, device dots, and a Formula 1
-  countdown (live session during a race). `Native.ha(ids)` reads Home Assistant on the Java side and passes
+  and go-arounds per day over the last 60 days. Right: climate, a big gauge per room (humidity, 24-hour range, 3-hour
+  trend) over 24 hours of history from Home Assistant. `Native.ha(ids)` reads Home Assistant on the Java side and passes
   only states, units and a short list of safe attributes to the page (no GPS from `person.*`, no token).
 - **Timing**: the screensaver starts after the system `screen_off_timeout` and the box sleeps at the secure
   `sleep_timeout`, both counted from the last button press. Here: 5 minutes idle, then 45 minutes of dashboard
