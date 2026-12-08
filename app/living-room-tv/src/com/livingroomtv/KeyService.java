@@ -14,7 +14,7 @@ import android.view.accessibility.AccessibilityEvent;
  * Every other button is left alone.
  */
 public class KeyService extends AccessibilityService {
-    static final int DEFAULT_HOME_KEY = KeyEvent.KEYCODE_NOTIFICATION;  // the star button on the onn remote (HID 0x0c009f)
+    static final int DEFAULT_HOME_KEY = 313;  // KEYCODE_MACRO_1: the star button on the onn remote (83 / NOTIFICATION is the settings cog)
 
     @Override protected boolean onKeyEvent(KeyEvent e) {
         int home = Config.get(this).optInt("home_key", DEFAULT_HOME_KEY);

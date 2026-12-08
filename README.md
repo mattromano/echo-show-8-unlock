@@ -290,7 +290,7 @@ Galaxy S7 edge (Android 8).
   Back or star closes.
 - **Remote buttons.** `KeyService`, an accessibility service that only filters key presses: star closes any alert or
   notification card that is up, otherwise opens or closes the Home panel; Back closes a card while one is up and
-  otherwise works as usual. Star sends HID usage 0x0c009f, which the remote's key layout maps to `KEYCODE_NOTIFICATION` (83); set `"home_key"` in config.json to use another keycode
+  otherwise works as usual. Star is `KEYCODE_MACRO_1` (313; the settings cog is `KEYCODE_NOTIFICATION`, 83, and is left alone). Star only reaches the TV when Google TV's remote-button setup isn't using it for the receiver's input (Settings → Remotes & Accessories → Set up remote buttons → Input: none). Set `"home_key"` in config.json to use another keycode
   (`adb logcat -s LRTV.key` prints every press). Keys sent with `adb shell input keyevent` don't pass through
   accessibility filters, so test with a real press or a virtual device (`adb shell uinput -`).
 - **Notifications.** A foreground service listens on port 8771: `POST /notify {"title", "message", "priority":
@@ -312,7 +312,8 @@ Galaxy S7 edge (Android 8).
   adb shell settings put secure screensaver_components com.livingroomtv/.DashDream
   adb shell am broadcast -n com.livingroomtv/.BootReceiver                           # start the service now
   # star / Back buttons: add KeyService to the enabled accessibility services, keeping any that are already there
-  adb shell settings put secure enabled_accessibility_services "$(adb shell settings get secure enabled_accessibility_services | tr -d ''):com.livingroomtv/com.livingroomtv.KeyService"
+  adb shell settings put secure enabled_accessibility_services "$(adb shell settings get secure enabled_accessibility_services | tr -d '
+'):com.livingroomtv/com.livingroomtv.KeyService"
   adb shell settings put secure accessibility_enabled 1
   ```
   Undo the screensaver with `adb shell settings delete secure screensaver_components` (back to Google's).
