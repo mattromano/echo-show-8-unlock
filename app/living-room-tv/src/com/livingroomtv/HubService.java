@@ -42,6 +42,28 @@ public class HubService extends Service {
 
     @Override public IBinder onBind(Intent i) { return null; }
 
+    /**
+     * Android drops an app's accessibility service from the enabled list when the app is force-stopped, which turns
+     * off the star and Back buttons. If WRITE_SECURE_SETTINGS was granted (adb shell pm grant com.livingroomtv
+     * android.permission.WRITE_SECURE_SETTINGS), add KeyService back, keeping the other services. Config
+     * "keep_keys": false turns this off.
+     */
+    static void ensureKeyService(Context c) {
+        try {
+            if (!Config.get(c).optBoolean("keep_keys", true)) return;
+            if (c.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+            android.content.ContentResolver cr = c.getContentResolver();
+            String me = c.getPackageName() + "/" + KeyService.class.getName();
+            String cur = android.provider.Settings.Secure.getString(cr, "enabled_accessibility_services");
+            if (cur != null && cur.contains(KeyService.class.getName())) return;
+            android.provider.Settings.Secure.putString(cr, "enabled_accessibility_services", cur == null || cur.isEmpty() ? me : cur + ":" + me);
+            android.provider.Settings.Secure.putString(cr, "accessibility_enabled", "1");
+            Log.i("LRTV.key", "KeyService was off the accessibility list; added it back");
+        } catch (Exception e) {
+            Log.w("LRTV.key", "couldn't check the accessibility list: " + e.getMessage());
+        }
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -50,6 +72,7 @@ public class HubService extends Service {
                 .setContentText("Notifications, quake alerts and lights").setSmallIcon(android.R.drawable.ic_dialog_info).build();
         startForeground(1, n);
         Overlay.init(this);
+        ensureKeyService(this);
         server = new Thread(this::serve, "notify-server"); server.setDaemon(true); server.start();
         quakes = new Thread(this::watchQuakes, "quake-watch"); quakes.setDaemon(true); quakes.start();
     }

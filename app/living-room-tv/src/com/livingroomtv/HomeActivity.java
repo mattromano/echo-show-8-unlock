@@ -191,6 +191,12 @@ public class HomeActivity extends Activity {
             button(row, "Bright", () -> act(id, r.optString("name"), new JSONObject().put("on", true).put("bri", 254).put("ct", 233)));
             button(row, "Movie", () -> act(id, r.optString("name"), new JSONObject().put("on", true).put("bri", 40).put("ct", 454)));
             button(row, "Night", () -> act(id, r.optString("name"), new JSONObject().put("on", true).put("bri", 3).put("ct", 454)));
+            // Super min (config "super_min_room" / "super_min_light"): one lamp at 1%, the rest of the room off
+            if (r.optString("name").equalsIgnoreCase(Config.str(this, "super_min_room", "Living room")))
+                button(row, "Super min", () -> {
+                    Hue.only(this, id, Config.str(this, "super_min_light", "Living Room 2"), 3);
+                    refresh(id, r.optString("name"));
+                });
             JSONArray sc = scenes.get(id);
             for (int k = 0; sc != null && k < sc.length(); k++) {
                 JSONObject s = sc.optJSONObject(k);
@@ -236,6 +242,11 @@ public class HomeActivity extends Activity {
     /** Send a group action, then show the room's new state. */
     private void act(String id, String name, JSONObject body) throws Exception {
         Hue.action(this, id, body);
+        refresh(id, name);
+    }
+
+    /** Show the room's state as the bridge has it now. */
+    private void refresh(String id, String name) throws Exception {
         Thread.sleep(300);
         JSONArray rooms = Hue.rooms(this);
         for (int i = 0; i < rooms.length(); i++) {

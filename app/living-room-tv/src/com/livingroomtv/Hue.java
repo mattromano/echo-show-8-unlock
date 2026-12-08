@@ -69,6 +69,23 @@ final class Hue {
         return out;
     }
 
+    /** Light `name` in the room on at `bri` (warm), every other light in the room off. False if there's no such light. */
+    static boolean only(Context c, String group, String name, int bri) throws Exception {
+        JSONArray ids = new JSONObject(Net.request("GET", base(c) + "/groups/" + group, null, 4000)).optJSONArray("lights");
+        JSONObject lights = new JSONObject(Net.request("GET", base(c) + "/lights", null, 4000));
+        String keep = null;
+        for (int i = 0; ids != null && i < ids.length(); i++) {
+            JSONObject l = lights.optJSONObject(ids.optString(i));
+            if (l != null && name.equalsIgnoreCase(l.optString("name"))) keep = ids.optString(i);
+        }
+        if (keep == null) return false;
+        Net.request("PUT", base(c) + "/lights/" + keep + "/state", new JSONObject().put("on", true).put("bri", bri).put("ct", 454).toString(), 4000);
+        for (int i = 0; i < ids.length(); i++)
+            if (!keep.equals(ids.optString(i)))
+                Net.request("PUT", base(c) + "/lights/" + ids.optString(i) + "/state", new JSONObject().put("on", false).toString(), 4000);
+        return true;
+    }
+
     static void action(Context c, String group, JSONObject body) throws Exception {
         Net.request("PUT", base(c) + "/groups/" + group + "/action", body.toString(), 4000);
     }

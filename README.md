@@ -321,6 +321,11 @@ Galaxy S7 edge (Android 8).
   and go-arounds per day over the last 60 days. Right: climate, a big gauge per room (humidity, 24-hour range, 3-hour
   trend) over 24 hours of history from Home Assistant. `Native.ha(ids)` reads Home Assistant on the Java side and passes
   only states, units and a short list of safe attributes to the page (no GPS from `person.*`, no token).
+- **Super min** (Home panel, Living room row): one lamp at 1% and the rest of the room off (config
+  `"super_min_room"`, default `"Living room"`, and `"super_min_light"`, default `"Living Room 2"`).
+- **Star button keeps working**: force-stopping the app makes Android drop KeyService from the enabled accessibility
+  services, which silently turns off the star and Back buttons. With WRITE_SECURE_SETTINGS granted, HubService adds
+  it back whenever it starts (config `"keep_keys": false` turns that off). Avoid `am force-stop com.livingroomtv`.
 - **Rain screen** (`assets/rain.html`): while it's raining the screensaver (and DashActivity) switch to a rain
   page and switch back when it stops. "Raining" = the El Segundo gauge tipped in the last 30 minutes (rain-views'
   `data.json`, config `"rain_url"`), or Open-Meteo has rain falling now; checked every 2 minutes. Config
@@ -353,6 +358,8 @@ Galaxy S7 edge (Android 8).
   # star / Back buttons: add KeyService to the enabled accessibility services, keeping any that are already there
   adb shell settings put secure enabled_accessibility_services "$(adb shell settings get secure enabled_accessibility_services | tr -d '\r\n'):com.livingroomtv/com.livingroomtv.KeyService"
   adb shell settings put secure accessibility_enabled 1
+  # lets the app put KeyService back if Android drops it (a force-stop turns accessibility services off)
+  adb shell pm grant com.livingroomtv android.permission.WRITE_SECURE_SETTINGS
   ```
   Undo the screensaver with `adb shell settings delete secure screensaver_components` (back to Google's).
   `adb shell screencap -p /sdcard/s.png` captures the dashboard for checking it.
