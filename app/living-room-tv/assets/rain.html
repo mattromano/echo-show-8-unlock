@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Rain screen: replaces the screensaver page while it's raining (DashView checks every 2 minutes). Over the living
+     sky (raining): how hard it's raining now, a radar loop of the last 2 hours (RainViewer over Esri's dark gray canvas, with
+     lightning from GOES), this storm at the El Segundo gauge (total, time, 5-minute bars and running total, rank
+     among storms on record), rain by window, the next 3 hours (Open-Meteo, 15-minute steps) and the next 12 (NWS),
+     and the season so far against last season.
+     Data: Native.load("rain") -> rain-views' data.json (public county gauge data), Native.load("weather"). -->
+<style>
+  :root { --card: rgba(8,14,24,.7); --tile: rgba(255,255,255,.055); --line: rgba(255,255,255,.08); --text: #eef2f6; --muted: #8b98aa;
+          --rain: #5fb4ff; --deep: #2f7bff; --bolt: #ffd84a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text); font-family: Roboto, "Noto Sans", sans-serif; overflow: hidden; }
+  .sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .shade { position: fixed; inset: 0; background: radial-gradient(ellipse at 30% 40%, rgba(0,10,30,.15), rgba(0,0,0,.5)); }
+  #wrap { position: absolute; inset: 2.6vh 2vw; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 1.8vh; transition: transform 4s ease; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 2.2vh; padding: 1.6vh 1.2vw; position: relative; overflow: hidden; min-height: 0; }
+  .h { display: flex; align-items: center; gap: .6vw; font-size: 2vh; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .h em { margin-left: auto; font-style: normal; letter-spacing: 0; text-transform: none; }
+  .sub { font-size: 1.6vh; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-bottom: .5vh; }
+
+  header { display: grid; grid-template-columns: auto 1fr auto; gap: 1.6vw; align-items: center; }
+  .now { display: flex; align-items: center; gap: 1.4vw; padding: 1.4vh 1.6vw; border-color: rgba(95,180,255,.4);
+         background: linear-gradient(100deg, rgba(47,123,255,.35), rgba(8,14,24,.7) 60%); }
+  .drop { width: 9vh; height: 9vh; position: relative; flex: none; }
+  .drop svg { width: 100%; height: 100%; filter: drop-shadow(0 0 1.4vh rgba(95,180,255,.8)); animation: bob 2.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(.6vh); } }
+  .drop i { position: absolute; left: 50%; bottom: -.4vh; width: 9vh; height: 2.4vh; margin-left: -4.5vh; border: 2px solid rgba(95,180,255,.7); border-radius: 50%; animation: ripple 2.4s ease-out infinite; opacity: 0; }
+  .drop i:nth-child(2) { animation-delay: 1.2s; }
+  @keyframes ripple { 0% { transform: scale(.2); opacity: .9; } 100% { transform: scale(1.4); opacity: 0; } }
+  .now .big { font-size: 6.4vh; font-weight: 600; line-height: 1; letter-spacing: -.01em; }
+  .now .det { font-size: 2.3vh; color: #cfe6ff; margin-top: .6vh; }
+  .meter { display: flex; gap: .4vw; margin-top: 1vh; }
+  .meter b { width: 3.4vw; height: 1vh; border-radius: 1vh; background: rgba(255,255,255,.12); }
+  .meter b.on { background: linear-gradient(90deg, #5fb4ff, #2f7bff); box-shadow: 0 0 1vh rgba(95,180,255,.8); }
+  .clock { text-align: right; } .clock b { font-size: 8vh; font-weight: 200; letter-spacing: -.03em; line-height: .9; display: block; }
+  .clock span { font-size: 2.2vh; color: rgba(238,242,246,.8); }
+  .wins { display: grid; grid-template-columns: repeat(5, 1fr); gap: .7vw; }
+  .win { background: var(--card); border: 1px solid var(--line); border-radius: 1.6vh; padding: 1.1vh .8vw; text-align: center; }
+  .win span { display: block; font-size: 1.6vh; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+  .win b { font-size: 4.2vh; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .win small { font-size: 1.8vh; color: var(--muted); margin-left: .2vw; }
+  .win.hot { border-color: rgba(95,180,255,.55); box-shadow: inset 0 0 2.4vh rgba(47,123,255,.35); }
+
+  main { display: grid; grid-template-columns: 1.45fr 1fr; gap: 1.2vw; min-height: 0; }
+  .radar { padding: 0; }
+  #map { position: absolute; inset: 0; overflow: hidden; background: #0b0f16; }
+  #map .layer { position: absolute; left: 0; top: 0; }
+  #map img { position: absolute; display: block; }
+  #map .frame { transition: opacity .35s linear; opacity: 0; }
+  #map .frame img { image-rendering: auto; filter: saturate(1.25); }
+  #map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .rcap { position: absolute; left: 1.2vw; top: 1.4vh; z-index: 5; font-size: 2vh; letter-spacing: .14em; text-transform: uppercase; color: #cfe6ff; text-shadow: 0 0 1vh #000; }
+  .rtime { position: absolute; right: 1.2vw; top: 1.2vh; z-index: 5; font-size: 2.6vh; font-weight: 500; text-shadow: 0 0 1vh #000; font-variant-numeric: tabular-nums; }
+  .rbar { position: absolute; left: 1.2vw; right: 1.2vw; bottom: 1.4vh; z-index: 5; display: flex; gap: .3vw; }
+  .rbar i { flex: 1; height: .7vh; border-radius: 1vh; background: rgba(255,255,255,.2); }
+  .rbar i.on { background: #5fb4ff; box-shadow: 0 0 .8vh #5fb4ff; }
+  .legend { position: absolute; right: 1.2vw; bottom: 3.6vh; z-index: 5; font-size: 1.5vh; color: #cfe6ff; text-shadow: 0 0 .6vh #000; display: flex; gap: .6vw; align-items: center; }
+  .legend i { display: inline-block; width: 5vw; height: .9vh; border-radius: 1vh; background: linear-gradient(90deg, #88ddee, #0099cc, #0077aa, #ffee00, #ff9900, #ff0000, #cc00cc); }
+
+  .rcol { display: grid; grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) auto; gap: 1.2vh; min-height: 0; }
+  .storm { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: .8vh; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6vw; }
+  .st { background: var(--tile); border-radius: 1.2vh; padding: .8vh .6vw; }
+  .st span { display: block; font-size: 1.5vh; color: var(--muted); white-space: nowrap; }
+  .st b { font-size: 3vh; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .st small { font-size: 1.5vh; color: var(--muted); margin-left: .2vw; }
+  .chart { position: relative; min-height: 0; } .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .next { display: grid; grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: .4vh; }
+  .ends { font-size: 2.2vh; } .ends b { color: #cfe6ff; font-weight: 500; }
+  .season { display: grid; grid-template-columns: 1fr 1fr; gap: 1vw; }
+  .pb .l { display: flex; justify-content: space-between; font-size: 1.8vh; } .pb .l b { font-weight: 500; }
+  .pb .tr { height: 1.2vh; border-radius: 1vh; background: rgba(255,255,255,.08); margin-top: .5vh; position: relative; overflow: hidden; }
+  .pb .tr i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1vh; background: linear-gradient(90deg, #2f7bff, #7fd3ff); }
+  .bolt { font-size: 1.9vh; } .bolt b { color: var(--bolt); font-weight: 500; }
+</style>
+</head>
+<body>
+<canvas id="sky" class="sky"></canvas>
+<div class="shade"></div>
+<div id="wrap">
+  <header>
+    <div class="card now">
+      <div class="drop"><svg viewBox="0 0 64 64"><defs><linearGradient id="dg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#9fd4ff"/><stop offset="1" stop-color="#2f7bff"/></linearGradient></defs><path d="M32 4C24 18 14 28 14 40a18 18 0 0 0 36 0C50 28 40 18 32 4z" fill="url(#dg)"/><path d="M24 40a8 8 0 0 0 8 8" stroke="rgba(255,255,255,.7)" stroke-width="3" fill="none" stroke-linecap="round"/></svg><i></i><i></i></div>
+      <div><div class="big" id="state">Raining</div><div class="det" id="det"></div><div class="meter" id="meter"></div></div>
+    </div>
+    <div class="wins" id="wins"></div>
+    <div class="clock"><b id="clock">--:--</b><span id="date"></span></div>
+  </header>
+  <main>
+    <section class="card radar">
+      <div id="map"><div class="layer" id="base"></div><div class="layer" id="frames"></div><div class="layer" id="labels"></div><svg id="over"></svg></div>
+      <div class="rcap">Radar · last 2 hours</div><div class="rtime" id="rtime"></div>
+      <div class="legend">light<i></i>heavy · RainViewer · Esri</div><div class="rbar" id="rbar"></div>
+    </section>
+    <section class="rcol">
+      <div class="card storm"><div class="h">This storm · El Segundo<em id="rank" class="sub" style="margin:0"></em></div><div class="stats" id="stats"></div><div class="chart"><svg id="stormChart"></svg></div></div>
+      <div class="card next"><div class="h">Next 3 hours<em class="ends" id="ends"></em></div><div class="chart"><svg id="nowcast"></svg></div>
+        <div class="sub" style="margin-top:.6vh">Chance of rain · next 12 hours (NWS)</div><div class="chart"><svg id="pop"></svg></div></div>
+      <div class="card"><div class="season" id="season"></div><div class="bolt" id="bolt" style="margin-top:1vh"></div></div>
+    </section>
+  </main>
+</div>
+<script src="sky.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const fmtT = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const hr = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric' }).replace(' ', '').toLowerCase();
+const inch = (v, d = 2) => v == null ? '–' : Number(v).toFixed(d);
+let R = null, W = null;
+
+function clock() {
+  const d = new Date();
+  $('clock').textContent = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/ [AP]M/, '');
+  $('date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+/* ---------- radar: Esri dark gray base (zoom 9) + RainViewer frames (zoom 7, 512 px tiles, drawn 2x) ---------- */
+const Z = 9, DPR = window.devicePixelRatio || 1, TS = 256 / DPR, WORLD = TS * Math.pow(2, Z);   // tiles at device resolution (the TV is 2x)
+const px = (lat, lon) => { const s = Math.sin(lat * Math.PI / 180);
+  return [(lon + 180) / 360 * WORLD, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * WORLD]; };
+let view = null, frames = [], fi = 0, frameTimer = null, mapsAt = 0;
+function setupMap(lat, lon) {
+  const m = $('map'), w = m.clientWidth, h = m.clientHeight, [cx, cy] = px(lat, lon + 0.35);   // a little east: more land than ocean
+  view = { x0: cx - w / 2, y0: cy - h / 2, w, h };
+  const tiles = (size, cb) => { for (let ty = Math.floor(view.y0 / size); ty * size < view.y0 + h; ty++)
+    for (let tx = Math.floor(view.x0 / size); tx * size < view.x0 + w; tx++) cb(tx, ty, tx * size - view.x0, ty * size - view.y0); };
+  let b = '', l = '';
+  tiles(TS, (x, y, left, top) => {
+    b += `<img src="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${Z}/${y}/${x}" style="left:${left}px;top:${top}px;width:${TS}px;height:${TS}px">`;
+    l += `<img src="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/${Z}/${y}/${x}" style="left:${left}px;top:${top}px;width:${TS}px;height:${TS}px;opacity:.9">`; });
+  $('base').innerHTML = b; $('labels').innerHTML = l;
+  view.tiles = tiles;
+}
+async function loadFrames() {
+  try {
+    const d = await (await fetch('https://api.rainviewer.com/public/weather-maps.json')).json();
+    const past = (d.radar && d.radar.past || []).slice(-12);
+    let html = '';
+    past.forEach((f, i) => {
+      let imgs = '';
+      view.tiles(TS * 4, (x, y, left, top) => { imgs += `<img src="${d.host}${f.path}/512/7/${x}/${y}/4/1_1.png" style="left:${left}px;top:${top}px;width:${TS * 4}px;height:${TS * 4}px">`; });
+      html += `<div class="frame layer" data-t="${f.time}">${imgs}</div>`;
+    });
+    $('frames').innerHTML = html;
+    frames = [...document.querySelectorAll('#frames .frame')];
+    $('rbar').innerHTML = frames.map(() => '<i></i>').join('');
+    fi = 0; mapsAt = Date.now();
+    if (!frameTimer) step();
+  } catch (e) { $('rtime').textContent = 'radar unavailable'; }
+}
+function step() {
+  if (frames.length) {
+    frames.forEach((f, i) => f.style.opacity = i === fi ? '.85' : '0');
+    [...$('rbar').children].forEach((b, i) => b.className = i <= fi ? 'on' : '');
+    const t = +frames[fi].dataset.t * 1000, ago = Math.round((Date.now() - t) / 60000);
+    $('rtime').textContent = fmtT(t) + (fi === frames.length - 1 ? ' · latest' : ` · ${ago} min ago`);
+  }
+  const last = fi === frames.length - 1;
+  fi = frames.length ? (fi + 1) % frames.length : 0;
+  frameTimer = setTimeout(step, last ? 2600 : 550);
+}
+function overlay() {
+  if (!view || !R) return;
+  const P = (lat, lon) => { const [x, y] = px(lat, lon); return [x - view.x0, y - view.y0]; };
+  const g = R.gauge, [gx, gy] = P(g.lat, g.lon), mpp = 156543.03 * Math.cos(g.lat * Math.PI / 180) / Math.pow(2, Z) * DPR;
+  let s = '';
+  for (const mi of [10, 25, 50]) { const r = mi * 1609.34 / mpp;
+    s += `<circle cx="${gx}" cy="${gy}" r="${r.toFixed(0)}" fill="none" stroke="rgba(207,230,255,.22)" stroke-dasharray="4 6"/>`
+      + `<text x="${gx + r * .71 + 4}" y="${gy - r * .71 - 4}" fill="rgba(207,230,255,.55)" font-size="13">${mi} mi</text>`; }
+  const fl = (R.lightning && R.lightning.flashes || []).filter((f) => Date.now() - Date.parse(f[0]) < 3600000);
+  fl.forEach((f) => { const [x, y] = P(f[4], f[5]), age = (Date.now() - Date.parse(f[0])) / 3600000;
+    s += `<path transform="translate(${x.toFixed(0)},${y.toFixed(0)}) scale(.9)" d="M2,-12 L-6,2 L0,2 L-3,12 L7,-3 L1,-3 L5,-12 Z" fill="#ffd84a" opacity="${(1 - age * .7).toFixed(2)}" style="filter:drop-shadow(0 0 4px #ffb300)"/>`; });
+  s += `<circle cx="${gx}" cy="${gy}" r="10" fill="#5fb4ff" opacity=".35"><animate attributeName="r" values="8;26;8" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".5;0;.5" dur="2.4s" repeatCount="indefinite"/></circle>`
+    + `<circle cx="${gx}" cy="${gy}" r="6" fill="#fff" stroke="#2f7bff" stroke-width="3"/>`
+    + `<text x="${gx + 12}" y="${gy + 5}" fill="#fff" font-size="16" font-weight="600" style="paint-order:stroke;stroke:#000;stroke-width:3px">El Segundo</text>`;
+  $('over').innerHTML = s;
+}
+
+/* ---------- numbers and charts ---------- */
+function render() {
+  if (!R) return;
+  const n = R.now || {}, rate15 = (n['15m'] || 0) * 4, rateTxt = rate15 ? rate15.toFixed(2) + ' in/h' : '';
+  const level = rate15 >= .3 ? 3 : rate15 >= .1 ? 2 : rate15 > 0 ? 1 : (W && W.current && W.current.precipitation > 0 ? 1 : 0);
+  $('state').textContent = ['Rain nearby', 'Light rain', 'Moderate rain', 'Heavy rain'][level];
+  const last = R.lastTip ? Date.parse(R.lastTip) : null;
+  const day = last && new Date(last).toDateString() !== new Date().toDateString() ? new Date(last).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' : '';
+  $('det').textContent = [rateTxt, last ? `last 0.01" ${day ? day : 'at '}${fmtT(last)}` : ''].filter(Boolean).join(' · ');
+  $('meter').innerHTML = [1, 2, 3].map((k) => `<b class="${k <= level ? 'on' : ''}"></b>`).join('');
+  const wins = [['15 min', n['15m']], ['1 hour', n['1h']], ['3 hours', n['3h']], ['24 hours', n['24h']], ['Season', n.season]];
+  $('wins').innerHTML = wins.map(([k, v], i) => `<div class="win${i < 2 && v > 0 ? ' hot' : ''}"><span>${k}</span><b>${inch(v)}</b><small>in</small></div>`).join('');
+
+  // this storm
+  const st = R.ongoing && R.storms && R.storms.length ? R.storms[R.storms.length - 1] : null;
+  const now = Date.now(), t0 = st ? Date.parse(st.start) : now - 6 * 3600000;
+  const total = st ? st.total : 0, hrs = (now - t0) / 3600000;
+  const peakBin = (R.current && R.current.bins || []).filter((b) => Date.parse(b[0]) >= t0).reduce((m, b) => Math.max(m, b[1]), 0);
+  $('stats').innerHTML = `<div class="st"><span>Storm total</span><b>${inch(total)}<small>in</small></b></div>`
+    + `<div class="st"><span>Started</span><b>${st ? fmtT(t0) : '–'}</b></div>`
+    + `<div class="st"><span>Raining for</span><b>${st ? (hrs >= 1 ? hrs.toFixed(1) + '<small>h</small>' : Math.round(hrs * 60) + '<small>min</small>') : '–'}</b></div>`
+    + `<div class="st"><span>Peak 5 min</span><b>${peakBin ? (peakBin * 12).toFixed(2) + '<small>in/h</small>' : '–'}</b></div>`;
+  if (st && R.storms.length > 3) {
+    const rank = R.storms.filter((x) => x.total > total).length + 1;
+    $('rank').textContent = `#${rank} of ${R.storms.length} since ${new Date(Date.parse(R.logStart)).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`;
+  } else $('rank').textContent = '';
+  stormChart(t0, now);
+  nowcast(); pop(); season();
+  overlay();
+}
+function svgBox(id) { const e = $(id), w = Math.max(100, e.clientWidth), h = Math.max(40, e.clientHeight); e.setAttribute('viewBox', `0 0 ${w} ${h}`); return [e, w, h]; }
+function stormChart(t0, t1) {
+  const [e, w, h] = svgBox('stormChart'), v = innerHeight / 100, fs = (1.6 * v).toFixed(1);
+  const bins = (R.current && R.current.bins || []).map((b) => [Date.parse(b[0]), b[1]]).filter((b) => b[0] >= t0 - 300000);
+  if (!bins.length) { e.innerHTML = `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" fill="#8b98aa" font-size="${fs}">No gauge tips yet this storm</text>`; return; }
+  const span = Math.max(3600000, t1 - t0), bucket = span > 8 * 3600000 ? 3600000 : span > 3 * 3600000 ? 900000 : 300000;
+  const B = {}; bins.forEach(([t, x]) => { const k = Math.floor(t / bucket) * bucket; B[k] = (B[k] || 0) + x; });
+  const keys = Object.keys(B).map(Number).sort((a, b) => a - b), L = 4.4 * v, bot = 3 * v, X = (t) => L + (t - t0) / span * (w - L - 8);
+  const maxB = Math.max(.02, ...Object.values(B)), cum = []; let c = 0;
+  bins.forEach(([t, x]) => { c += x; cum.push([t, c]); });
+  const maxC = Math.max(.05, c), Yb = (x) => h - bot - x / maxB * (h - bot - 8), Yc = (x) => h - bot - x / maxC * (h - bot - 8);
+  const bw = Math.max(2, (w - L - 8) * bucket / span - 2);
+  let s = keys.map((k) => `<rect x="${X(k).toFixed(1)}" y="${Yb(B[k]).toFixed(1)}" width="${bw.toFixed(1)}" height="${(h - bot - Yb(B[k])).toFixed(1)}" rx="2" fill="rgba(95,180,255,.55)"/>`).join('');
+  const d = 'M' + cum.map(([t, x]) => X(t).toFixed(1) + ',' + Yc(x).toFixed(1)).join(' L');
+  s += `<path d="${d} L${X(t1).toFixed(1)},${Yc(c).toFixed(1)}" stroke="#cfe6ff" stroke-width="${(.28 * v).toFixed(1)}" fill="none" style="filter:drop-shadow(0 0 4px #5fb4ff)"/>`
+    + `<text x="${(L - .6 * v).toFixed(1)}" y="${(Yc(c) + .6 * v).toFixed(1)}" text-anchor="end" fill="#cfe6ff" font-size="${fs}">${c.toFixed(2)}"</text>`;
+  const stepH = span > 48 * 3600000 ? 24 : span > 12 * 3600000 ? 6 : span > 4 * 3600000 ? 2 : 1;
+  const h0 = new Date(t0); h0.setMinutes(0, 0, 0);
+  for (let t = h0.getTime() + 3600000; t < t1; t += 3600000) if (new Date(t).getHours() % stepH === 0)
+    s += `<text x="${X(t).toFixed(1)}" y="${(h - .5 * v).toFixed(1)}" text-anchor="middle" fill="#8b98aa" font-size="${fs}">${hr(t)}</text>`;
+  s += `<text x="${L.toFixed(1)}" y="${(1.6 * v).toFixed(1)}" fill="#8b98aa" font-size="${fs}">bars: rain per ${bucket === 3600000 ? 'hour' : bucket === 900000 ? '15 min' : '5 min'} · line: running total</text>`;
+  e.innerHTML = s;
+}
+function nowcast() {
+  const [e, w, h] = svgBox('nowcast'), v = innerHeight / 100, fs = (1.6 * v).toFixed(1), m = W && W.minutely_15;
+  if (!m || !m.time) { e.innerHTML = ''; return; }
+  const pts = m.time.map((t, i) => [Date.parse(t), m.precipitation[i] || 0, m.precipitation_probability ? m.precipitation_probability[i] : null]).filter((p) => p[0] > Date.now() - 900000).slice(0, 12);
+  const mx = Math.max(.02, ...pts.map((p) => p[1])), bw = (w - 10) / pts.length, bot = 2.8 * v;
+  let s = '';
+  pts.forEach(([t, x], i) => { const bh = x / mx * (h - bot - 2.2 * v);
+    s += `<rect x="${(5 + i * bw + 3).toFixed(1)}" y="${(h - bot - Math.max(2, bh)).toFixed(1)}" width="${(bw - 6).toFixed(1)}" height="${Math.max(2, bh).toFixed(1)}" rx="3" fill="${x > 0 ? '#5fb4ff' : 'rgba(255,255,255,.15)'}"/>`
+      + (x > 0 ? `<text x="${(5 + i * bw + bw / 2).toFixed(1)}" y="${(h - bot - bh - .5 * v).toFixed(1)}" text-anchor="middle" fill="#cfe6ff" font-size="${fs}">${(x * 4).toFixed(2)}</text>` : '')
+      + (i % 2 === 0 ? `<text x="${(5 + i * bw + bw / 2).toFixed(1)}" y="${(h - .5 * v).toFixed(1)}" text-anchor="middle" fill="#8b98aa" font-size="${fs}">${fmtT(t).replace(' ', '').toLowerCase()}</text>` : ''); });
+  e.innerHTML = s;
+  const wetNow = pts.length && pts[0][1] > 0, dry = pts.find((p) => p[1] === 0), wet = pts.find((p) => p[1] > 0);
+  $('ends').innerHTML = wetNow ? (dry ? `easing around <b>${fmtT(dry[0])}</b>` : 'rain for <b>3+ hours</b>') : wet ? `more around <b>${fmtT(wet[0])}</b>` : 'tapering off';
+}
+function pop() {
+  const [e, w, h] = svgBox('pop'), v = innerHeight / 100, fs = (1.5 * v).toFixed(1);
+  const hrs = (R.forecast && R.forecast.hours || []).filter((x) => Date.parse(x.t) > Date.now() - 3600000).slice(0, 12);
+  if (!hrs.length) { e.innerHTML = ''; return; }
+  const bw = (w - 10) / hrs.length, bot = 2.6 * v;
+  e.innerHTML = hrs.map((x, i) => { const bh = x.pop / 100 * (h - bot - 2 * v);
+    return `<rect x="${(5 + i * bw + 3).toFixed(1)}" y="${(h - bot - Math.max(2, bh)).toFixed(1)}" width="${(bw - 6).toFixed(1)}" height="${Math.max(2, bh).toFixed(1)}" rx="3" fill="rgba(127,211,255,${(.25 + x.pop / 140).toFixed(2)})"/>`
+      + `<text x="${(5 + i * bw + bw / 2).toFixed(1)}" y="${(h - bot - bh - .4 * v).toFixed(1)}" text-anchor="middle" fill="#cfe6ff" font-size="${fs}">${x.pop}%</text>`
+      + (i % 2 === 0 ? `<text x="${(5 + i * bw + bw / 2).toFixed(1)}" y="${(h - .4 * v).toFixed(1)}" text-anchor="middle" fill="#8b98aa" font-size="${fs}">${hr(Date.parse(x.t))}</text>` : ''); }).join('');
+}
+function season() {
+  const n = R.now || {}, yr = R.waterYear, race = R.race || {}, cur = race[yr] || [], prev = race[yr - 1] || [];
+  const day = cur.length - 1, lastYr = prev.length > day && day >= 0 ? prev[day] : null, full = prev.length ? prev[prev.length - 1] : null;
+  const scale = Math.max(n.season || 0, full || 0, 1) * 1.08;
+  const pb = (label, v) => `<div class="pb"><div class="l"><span>${label}</span><b>${v != null ? v.toFixed(2) + '"' : '–'}</b></div><div class="tr"><i style="width:${((v || 0) / scale * 100).toFixed(1)}%"></i></div></div>`;
+  $('season').innerHTML = `<div>${pb('This season so far', n.season)}</div><div>${pb('Last season, same date', lastYr)}</div>`;
+  const fl = (R.lightning && R.lightning.flashes || []).filter((f) => Date.now() - Date.parse(f[0]) < 3600000);
+  const near = fl.reduce((m, f) => Math.min(m, f[1]), Infinity);
+  $('bolt').innerHTML = fl.length ? `⚡ <b>${fl.length}</b> lightning flash${fl.length > 1 ? 'es' : ''} in the last hour · nearest <b>${(near / 1.609).toFixed(0)} mi</b>` : '<span style="color:var(--muted)">No lightning within 60 miles in the last hour</span>';
+}
+
+window.onNative = (kind, d) => {
+  if (kind === 'rain' && d) { R = d; if (!view) { setupMap(d.gauge.lat, d.gauge.lon); loadFrames(); } render(); }
+  if (kind === 'weather' && d && d.current) {
+    W = d;
+    const c = d.current, wet = (c.weather_code >= 51 && c.weather_code <= 67) || (c.weather_code >= 80 && c.weather_code <= 82) || c.weather_code >= 95;
+    Sky.weather(wet ? d : Object.assign({}, d, { current: Object.assign({}, c, { weather_code: 61, cloud_cover: 100 }) }));   // the gauge says it's raining
+    render();
+  }
+};
+clock(); setInterval(clock, 1000);
+Sky.start($('sky'));
+const every = (fn, ms) => { fn(); setInterval(fn, ms); };
+every(() => Native.load('rain'), 60000);
+every(() => Native.load('weather'), 5 * 60000);
+setInterval(() => { if (view && Date.now() - mapsAt > 9 * 60000) loadFrames(); }, 60000);
+let k = 0;
+setInterval(() => { k++; $('wrap').style.transform = `translate(${Math.round(Math.sin(k) * 10)}px, ${Math.round(Math.cos(k * 1.3) * 7)}px)`; }, 60000);
+</script>
+</body>
+</html>

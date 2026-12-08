@@ -321,6 +321,15 @@ Galaxy S7 edge (Android 8).
   and go-arounds per day over the last 60 days. Right: climate, a big gauge per room (humidity, 24-hour range, 3-hour
   trend) over 24 hours of history from Home Assistant. `Native.ha(ids)` reads Home Assistant on the Java side and passes
   only states, units and a short list of safe attributes to the page (no GPS from `person.*`, no token).
+- **Rain screen** (`assets/rain.html`): while it's raining the screensaver (and DashActivity) switch to a rain
+  page and switch back when it stops. "Raining" = the El Segundo gauge tipped in the last 30 minutes (rain-views'
+  `data.json`, config `"rain_url"`), or Open-Meteo has rain falling now; checked every 2 minutes. Config
+  `"rain_screen"`: `"auto"` (default), `"always"` (for testing) or `"off"`. The page: how hard it's raining (from the
+  last 15 minutes) and rain by window (15 min to season); a 2-hour radar loop (RainViewer, free tier: zoom 7, past
+  frames only) over Esri's dark gray canvas with range rings and GOES lightning from the last hour; this storm
+  (total, start, duration, peak, rain per interval with a running total, rank among storms on record); the next 3
+  hours in 15-minute steps (Open-Meteo) and the chance of rain over the next 12 (NWS); this season against last
+  season on the same date.
 - **Timing**: the screensaver starts after the system `screen_off_timeout` and the box sleeps at the secure
   `sleep_timeout`, both counted from the last button press. Here: 5 minutes idle, then 45 minutes of dashboard
   (`settings put system screen_off_timeout 300000`, `settings put secure sleep_timeout 3000000`).

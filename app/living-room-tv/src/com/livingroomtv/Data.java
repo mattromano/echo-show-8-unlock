@@ -27,9 +27,10 @@ final class Data {
         if (!cfg.has("lat")) return "null";
         String ll = String.format(Locale.US, "latitude=%.2f&longitude=%.2f", cfg.optDouble("lat"), cfg.optDouble("lon"));
         return Net.request("GET", "https://api.open-meteo.com/v1/forecast?" + ll
-                + "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,cloud_cover"
+                + "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,cloud_cover,precipitation"
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
-                + "&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=24"
+                + "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code&forecast_hours=24"
+                + "&minutely_15=precipitation,precipitation_probability&forecast_minutely_15=12&precipitation_unit=inch"
                 + "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=5", null, 8000);
     }
 
@@ -132,6 +133,32 @@ final class Data {
                     .put("n", a.optString("friendly_name", id)).put("a", keep));
         }
         return out.toString();
+    }
+
+    /** rain-views' data.json for the El Segundo gauge (home-assistant-config repo, rain-views/): bucket tips, the
+     *  current storm, NWS forecast, GOES lightning. Public county data. */
+    static String rain(Context c) throws Exception {
+        return Net.request("GET", Config.str(c, "rain_url", "http://192.168.4.98:8770/data.json"), null, 8000);
+    }
+
+    /** Raining right now: the gauge tipped in the last 30 minutes, or Open-Meteo has rain falling at the moment. */
+    static boolean raining(Context c) {
+        try {
+            JSONObject r = new JSONObject(Net.request("GET", Config.str(c, "rain_url", "http://192.168.4.98:8770/data.json"), null, 8000));
+            if (r.optDouble("hoursSinceTip", 99) <= 0.5) return true;
+        } catch (Exception ignored) { }
+        try {
+            JSONObject cfg = Config.get(c);
+            if (!cfg.has("lat")) return false;
+            String ll = String.format(Locale.US, "latitude=%.2f&longitude=%.2f", cfg.optDouble("lat"), cfg.optDouble("lon"));
+            JSONObject cur = new JSONObject(Net.request("GET", "https://api.open-meteo.com/v1/forecast?" + ll
+                    + "&current=precipitation,weather_code&precipitation_unit=inch", null, 8000)).getJSONObject("current");
+            int code = cur.optInt("weather_code");
+            boolean wet = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+            return wet && cur.optDouble("precipitation") >= 0.005;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /** lax-runways' whole state.json (local, public data): the HA layout's charts use today, recent and goAroundStats. */
