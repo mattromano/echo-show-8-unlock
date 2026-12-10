@@ -33,5 +33,6 @@
       "name": "Christmas tree",
       "entity": "switch.christmas_tree_socket"
     }
-  ]
+  ],
+  "sleep_timer": "timer.house_sleep"
 }

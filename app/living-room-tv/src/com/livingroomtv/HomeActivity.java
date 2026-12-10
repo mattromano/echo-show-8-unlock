@@ -75,6 +75,7 @@ public class HomeActivity extends Activity {
 
     private void load() {
         final JSONArray plugs = plugStates();
+        final JSONObject sleep = sleepState();
         try {
             JSONArray rooms = Hue.rooms(this);
             final Map<String, JSONArray> scenes = new HashMap<>();
@@ -82,14 +83,14 @@ public class HomeActivity extends Activity {
                 String id = rooms.getJSONObject(i).getString("id");
                 scenes.put(id, Hue.scenes(this, id));
             }
-            runOnUiThread(() -> { build(rooms, scenes); plugs(plugs); });
+            runOnUiThread(() -> { build(rooms, scenes); plugs(plugs); sleepTimer(sleep); });
             String w = null;
             try { w = Data.weather(this); } catch (Exception ignored) { }
             final String wx = w;
             final JSONArray temps = Data.temps(this);
             runOnUiThread(() -> weather(wx, temps));
         } catch (Exception e) {
-            runOnUiThread(() -> { note("Can't reach the Hue bridge (" + e.getMessage() + ")."); plugs(plugs); });
+            runOnUiThread(() -> { note("Can't reach the Hue bridge (" + e.getMessage() + ")."); plugs(plugs); sleepTimer(sleep); });
         }
     }
 
@@ -255,6 +256,58 @@ public class HomeActivity extends Activity {
         Thread.sleep(500);
         final String st = haState(e);
         runOnUiThread(() -> showPlug(e, name, st));
+    }
+
+    /** Config "sleep_timer": an HA timer (timer.house_sleep); when it runs out HA turns off everything but the bedroom. */
+    private JSONObject sleepState() {
+        String e = Config.str(this, "sleep_timer", "");
+        if (e.isEmpty()) return null;
+        try { return new JSONObject(Net.get(Config.str(this, "ha_url", "http://192.168.4.98:8123") + "/api/states/" + e, Config.str(this, "ha_token", ""))); }
+        catch (Exception ex) { return new JSONObject(); }
+    }
+
+    private void sleepTimer(JSONObject st) {
+        if (st == null) return;
+        final String e = Config.str(this, "sleep_timer", "");
+        section("Sleep timer");
+        TextView head = new TextView(this);
+        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        head.setTextColor(0xFFFFFFFF);
+        head.setPadding(0, dp(18), 0, dp(6));
+        list.addView(head);
+        status.put("sleep", head);
+        showSleep(st);
+        LinearLayout row = new LinearLayout(this);
+        list.addView(row);
+        button(row, "30 min", () -> sleepCall(e, "start", "00:30:00"));
+        button(row, "1 hour", () -> sleepCall(e, "start", "01:00:00"));
+        button(row, "Cancel", () -> sleepCall(e, "cancel", null));
+    }
+
+    private void sleepCall(String e, String service, String duration) throws Exception {
+        JSONObject body = new JSONObject().put("entity_id", e);
+        if (duration != null) body.put("duration", duration);
+        Net.request("POST", Config.str(this, "ha_url", "http://192.168.4.98:8123") + "/api/services/timer/" + service, body.toString(), 5000, Config.str(this, "ha_token", ""));
+        Thread.sleep(300);
+        final JSONObject st = sleepState();
+        runOnUiThread(() -> showSleep(st));
+    }
+
+    private void showSleep(JSONObject st) {
+        TextView t = status.get("sleep");
+        if (t == null) return;
+        String s = st == null ? "" : st.optString("state");
+        if ("active".equals(s)) {
+            try {
+                java.time.ZonedDateTime end = java.time.OffsetDateTime.parse(st.getJSONObject("attributes").getString("finishes_at"))
+                        .atZoneSameInstant(java.time.ZoneId.systemDefault());
+                long min = Math.max(0, (end.toEpochSecond() - System.currentTimeMillis() / 1000 + 59) / 60);
+                t.setText("Everything but the bedroom off at " + end.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US))
+                        + "  ·  " + min + " min");
+            } catch (Exception ex) { t.setText("Sleep timer running"); }
+        } else if ("paused".equals(s)) t.setText("Sleep timer paused");
+        else if ("idle".equals(s)) t.setText("Off  ·  turns off everything but the bedroom");
+        else t.setText("Home Assistant not answering");
     }
 
     private void showPlug(String e, String name, String state) {
