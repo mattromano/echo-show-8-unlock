@@ -74,6 +74,7 @@ public class HomeActivity extends Activity {
     }
 
     private void load() {
+        final JSONArray plugs = plugStates();
         try {
             JSONArray rooms = Hue.rooms(this);
             final Map<String, JSONArray> scenes = new HashMap<>();
@@ -81,14 +82,14 @@ public class HomeActivity extends Activity {
                 String id = rooms.getJSONObject(i).getString("id");
                 scenes.put(id, Hue.scenes(this, id));
             }
-            runOnUiThread(() -> build(rooms, scenes));
+            runOnUiThread(() -> { build(rooms, scenes); plugs(plugs); });
             String w = null;
             try { w = Data.weather(this); } catch (Exception ignored) { }
             final String wx = w;
             final JSONArray temps = Data.temps(this);
             runOnUiThread(() -> weather(wx, temps));
         } catch (Exception e) {
-            runOnUiThread(() -> note("Can't reach the Hue bridge (" + e.getMessage() + ")."));
+            runOnUiThread(() -> { note("Can't reach the Hue bridge (" + e.getMessage() + ")."); plugs(plugs); });
         }
     }
 
@@ -205,6 +206,61 @@ public class HomeActivity extends Activity {
         }
         if (first != null) first.requestFocus();
         else note("No Hue rooms found.");
+    }
+
+    /** Config "plugs": [{"name", "entity"}]: Home Assistant switches (e.g. the Christmas tree plug), with their current state. */
+    private JSONArray plugStates() {
+        JSONArray out = new JSONArray(), p = Config.get(this).optJSONArray("plugs");
+        for (int i = 0; p != null && i < p.length(); i++) {
+            JSONObject o = p.optJSONObject(i);
+            if (o == null) continue;
+            String st = "unknown";
+            try { st = haState(o.optString("entity")); } catch (Exception ignored) { }
+            try { out.put(new JSONObject().put("name", o.optString("name")).put("entity", o.optString("entity")).put("state", st)); } catch (Exception ignored) { }
+        }
+        return out;
+    }
+
+    private String haState(String entity) throws Exception {
+        return new JSONObject(Net.get(Config.str(this, "ha_url", "http://192.168.4.98:8123") + "/api/states/" + entity, Config.str(this, "ha_token", ""))).optString("state");
+    }
+
+    /** The Plugs section: one row per plug with On / Off, On and Off. */
+    private void plugs(JSONArray p) {
+        if (p.length() == 0) return;
+        section("Plugs");
+        for (int i = 0; i < p.length(); i++) {
+            JSONObject o = p.optJSONObject(i);
+            final String e = o.optString("entity"), name = o.optString("name");
+            TextView head = new TextView(this);
+            head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            head.setTextColor(0xFFFFFFFF);
+            head.setPadding(0, dp(18), 0, dp(6));
+            list.addView(head);
+            status.put("plug:" + e, head);
+            showPlug(e, name, o.optString("state"));
+            HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout row = new LinearLayout(this);
+            hs.addView(row);
+            list.addView(hs);
+            button(row, "On / Off", () -> plug(e, name, "toggle"));
+            button(row, "On", () -> plug(e, name, "turn_on"));
+            button(row, "Off", () -> plug(e, name, "turn_off"));
+        }
+    }
+
+    private void plug(String e, String name, String service) throws Exception {
+        Net.request("POST", Config.str(this, "ha_url", "http://192.168.4.98:8123") + "/api/services/" + e.substring(0, e.indexOf('.')) + "/" + service,
+                new JSONObject().put("entity_id", e).toString(), 5000, Config.str(this, "ha_token", ""));
+        Thread.sleep(500);
+        final String st = haState(e);
+        runOnUiThread(() -> showPlug(e, name, st));
+    }
+
+    private void showPlug(String e, String name, String state) {
+        TextView t = status.get("plug:" + e);
+        if (t != null) t.setText(name + ("on".equals(state) ? "  ·  on" : "off".equals(state) ? "  ·  off" : "  ·  not reachable"));
     }
 
     private void show(String id, String name, boolean isOn, int bri, boolean reachable) {
