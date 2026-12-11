@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Screensaver dashboard (DashDream.java), laid out like Kitchen Home on the Echo Show 8 without the app tiles or
+     media. Background: a living sky (sky.js: time of day + current weather), or Bing photos with config
+     "background": "photos". Left: clock, quote of the day, calendar, lights. Right: weather with room temperatures, and a LAX south-
+     runway panel (today's numbers, flow, go-arounds, a live card while a 25L/25R departure is rolling or climbing out,
+     special aircraft from lax-spotter, the latest takeoffs, top airlines). Data comes from Native.load(kind) ->
+     window.onNative(kind, json); calendar feeds arrive as raw .ics and are parsed by ical.js. The layout drifts a
+     little every minute (burn-in). -->
+<style>
+  :root { --card: rgba(14,19,27,.74); --card-2: rgba(29,38,51,.85); --line: rgba(255,255,255,.08); --text: #eef2f6; --muted: #8b98aa; --amber: #f0a028; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text); font-family: Roboto, "Noto Sans", sans-serif; overflow: hidden; }
+  .bg { position: fixed; inset: 0; background: #000; }
+  .bg div { position: absolute; inset: -3%; background-size: cover; background-position: center; opacity: 0; transition: opacity 3s ease; }
+  .bg div.show { opacity: 1; animation: kb 90s ease-in-out forwards; }
+  @keyframes kb { from { transform: scale(1); } to { transform: scale(1.06) translate(-1%, -1%); } }
+  .sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .shade.sky-on { background: linear-gradient(90deg, rgba(0,0,0,.35), rgba(0,0,0,.08) 50%, rgba(0,0,0,.3)); }
+  .shade { position: fixed; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.55), rgba(0,0,0,.25) 50%, rgba(0,0,0,.5)), rgba(0,0,0,.18); }
+  #wrap { position: absolute; inset: 4vh 3vw; display: grid; grid-template-columns: 1fr 1.12fr; gap: 2.4vw; transition: transform 4s ease; }
+  .col { display: flex; flex-direction: column; gap: 2vh; min-height: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 2.2vh; padding: 2vh 1.6vw; min-height: 0; }
+  .label { font-size: 1.7vh; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .muted, .off { color: var(--muted); }
+  .clock { font-size: 15vh; font-weight: 200; letter-spacing: -.03em; line-height: .95; text-shadow: 0 .3vh 2.5vh rgba(0,0,0,.6); }
+  .clock small { font-size: 4.2vh; font-weight: 300; letter-spacing: 0; margin-left: .8vw; color: rgba(238,242,246,.75); }
+  .date { font-size: 3.2vh; font-weight: 300; color: rgba(238,242,246,.85); margin-top: .8vh; text-shadow: 0 .2vh 1.5vh rgba(0,0,0,.6); }
+  .quote { font-size: 2.3vh; font-style: italic; font-weight: 300; line-height: 1.45; color: rgba(238,242,246,.92);
+           display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 .2vh 1.2vh rgba(0,0,0,.7); }
+  .quote-by { font-size: 1.7vh; color: rgba(238,242,246,.7); margin-top: .6vh; }
+  /* calendar */
+  .cal { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .cal-list { flex: 1; overflow: hidden; margin-top: .6vh; -webkit-mask-image: linear-gradient(#000 85%, transparent); }
+  .cal-day { font-size: 1.7vh; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 1.2vh 0 .4vh; }
+  .cal-ev { display: grid; grid-template-columns: .35vw 8.5vw 1fr; gap: .9vw; align-items: baseline; font-size: 2.2vh; padding: .55vh 0; }
+  .cal-bar { align-self: stretch; border-radius: 1vh; background: var(--c); }
+  .cal-when { color: var(--muted); font-size: 1.9vh; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cal-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal-loc { color: var(--muted); }
+  .cal-ev.live .cal-title { font-weight: 500; } .cal-ev.live .cal-when { color: var(--text); }
+  .cal-ev.fb .cal-title, .cal-ev.tent { opacity: .7; }
+  .lights { display: flex; gap: 1vw; align-items: center; font-size: 2.2vh; }
+  .lights .r { display: flex; align-items: center; gap: .8vw; }
+  .bar { width: 8vw; height: .8vh; background: rgba(255,255,255,.1); border-radius: 1vh; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #f6c75e; }
+  /* weather */
+  .wx-now { display: grid; grid-template-columns: 7.5vh 1fr auto; gap: 1.4vw; align-items: center; }
+  .wx-now svg { width: 7.5vh; height: 7.5vh; display: block; }
+  .wx-t { font-size: 6.4vh; font-weight: 300; line-height: 1; } .wx-t span { color: var(--muted); }
+  .wx-d { font-size: 2vh; color: var(--muted); margin-top: .4vh; }
+  .wx-m { text-align: right; font-size: 1.9vh; line-height: 1.55; }
+  .wx-days { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); margin-top: 1.4vh; padding-top: 1.2vh; text-align: center; font-size: 1.8vh; }
+  .wx-days svg { width: 3.6vh; height: 3.6vh; display: block; margin: .4vh auto .2vh; }
+  .wx-days .lo { color: var(--muted); margin-left: .4vw; }
+  .indoor { display: flex; gap: .5vw; border-top: 1px solid var(--line); margin-top: 1.3vh; padding-top: 1.3vh; }
+  .it { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: .45vw; padding: .8vh .6vw; border-radius: 99px; background: var(--card-2); font-size: 1.8vh; white-space: nowrap; }
+  .it b { font-size: 2.5vh; font-weight: 400; } .it .h { color: #7fb6ff; font-size: 1.5vh; } .it.stale { opacity: .45; }
+  /* LAX panel */
+  .lax { flex: 1; display: flex; flex-direction: column; gap: 1.3vh; overflow: hidden; }
+  .lax-top { display: flex; justify-content: space-between; align-items: center; }
+  .chip { font-size: 1.6vh; padding: .4vh .8vw; border-radius: 99px; background: rgba(240,160,40,.16); color: #ffd08a; white-space: nowrap; }
+  .chip.east { background: rgba(60,192,207,.16); color: #9be6ee; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: .7vw; }
+  .st { background: rgba(255,255,255,.05); border-radius: 1.2vh; padding: .8vh .8vw; }
+  .st span { display: block; font-size: 1.5vh; color: var(--muted); white-space: nowrap; }
+  .st b { font-size: 3vh; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .st small { font-size: 1.5vh; color: var(--muted); margin-left: .3vw; }
+  .live { border-left: .45vw solid var(--amber); background: rgba(240,160,40,.08); border-radius: 1.4vh; padding: 1.2vh 1vw; display: grid; grid-template-columns: auto 1fr auto; gap: .5vh 1.1vw; align-items: center; }
+  .live .now { grid-column: 1 / -1; font-size: 1.8vh; color: var(--amber); font-weight: 500; letter-spacing: .04em; }
+  .logo { width: 11vh; height: 4.2vh; object-fit: contain; background: #fff; border-radius: .8vh; padding: .3vh .5vw; box-sizing: border-box; }
+  .logo.t { display: grid; place-items: center; background: var(--card-2); color: var(--text); font-weight: 600; font-size: 1.8vh; }
+  .sm { width: 6.6vh; height: 2.6vh; border-radius: .5vh; padding: .15vh .3vw; font-size: 1.3vh; }
+  .live .id b { font-size: 3.6vh; font-weight: 600; line-height: 1; display: block; }
+  .live .id span { font-size: 1.8vh; color: var(--muted); }
+  .live .route { font-size: 2.1vh; } .live .route b { font-weight: 600; }
+  .live .nums { text-align: right; font-size: 2vh; font-variant-numeric: tabular-nums; line-height: 1.45; }
+  .live .nums small { color: var(--muted); font-size: 1.5vh; }
+  .special { display: flex; gap: .8vw; align-items: baseline; font-size: 2vh; padding: .9vh 1vw; border-radius: 1.2vh; background: rgba(180,140,255,.12); }
+  .special b { color: #d6c4ff; font-weight: 500; }
+  .recent { flex: 1; overflow: hidden; -webkit-mask-image: linear-gradient(#000 80%, transparent); }
+  .tk { display: grid; grid-template-columns: 6.6vh 6.5vw 1fr auto auto; gap: .9vw; align-items: center; font-size: 2vh; padding: .55vh 0; border-top: 1px solid var(--line); }
+  .tk:first-child { border-top: 0; }
+  .tk b { font-weight: 500; white-space: nowrap; }
+  .tk .w { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tk .w i { font-style: normal; color: var(--muted); }
+  .tk .rw { font-size: 1.5vh; color: var(--muted); border: 1px solid var(--line); border-radius: .6vh; padding: .1vh .4vw; }
+  .tk .rw.hv { color: #ffd08a; border-color: rgba(240,160,40,.4); }
+  .tk .a { color: var(--muted); font-size: 1.7vh; font-variant-numeric: tabular-nums; min-width: 3.4vw; text-align: right; }
+  .airlines { display: flex; gap: .5vw; flex-wrap: wrap; max-height: 3.2vh; overflow: hidden; }
+  .airlines span { font-size: 1.55vh; padding: .35vh .7vw; border-radius: 99px; background: var(--card-2); white-space: nowrap; }
+  .airlines span b { font-weight: 500; margin-left: .3vw; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="sky" class="sky"></canvas>
+<div class="bg hidden" id="bg"><div></div><div></div></div>
+<div class="shade" id="shade"></div>
+<div id="wrap">
+  <div class="col">
+    <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
+    <div id="quote" class="hidden"><div class="quote" id="q-text"></div><div class="quote-by" id="q-by"></div></div>
+    <div class="card cal hidden" id="cal"><div class="label">Calendar</div><div class="cal-list" id="cal-list"></div></div>
+    <div class="card lights" id="lights"><span class="label">Lights</span><div id="rooms" class="lights"><span class="off">…</span></div></div>
+  </div>
+  <div class="col">
+    <div class="card">
+      <div class="wx-now"><div id="wx-i"></div><div><div class="wx-t"><b id="wx-t" style="font-weight:inherit">--</b><span>°</span></div><div class="wx-d" id="wx-d">Loading weather…</div></div>
+        <div class="wx-m"><div id="wx-hl"></div><div id="wx-f"></div><div class="off">El Segundo</div></div></div>
+      <div class="wx-days" id="wx-days"></div>
+      <div class="indoor hidden" id="indoor"></div>
+    </div>
+    <div class="card lax">
+      <div class="lax-top"><span class="label">LAX south runways · takeoffs</span><span class="chip hidden" id="flow"></span></div>
+      <div class="stats" id="stats"></div>
+      <div class="live hidden" id="live"></div>
+      <div class="special hidden" id="special"></div>
+      <div class="recent" id="recent"><div class="off">…</div></div>
+      <div class="airlines" id="airlines"></div>
+    </div>
+  </div>
+</div>
+<script src="ical.js"></script>
+<script src="sky.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const ICONS = {
+  sun: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="12" fill="#f7c56b"/><g stroke="#f7c56b" stroke-width="4" stroke-linecap="round"><path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.6 13.6l5.7 5.7M44.7 44.7l5.7 5.7M13.6 50.4l5.7-5.7M44.7 19.3l5.7-5.7"/></g></svg>',
+  moon: '<svg viewBox="0 0 64 64"><path d="M40 10a22 22 0 1 0 14 34A20 20 0 0 1 40 10z" fill="#c9d3e3"/></svg>',
+  partly: '<svg viewBox="0 0 64 64"><circle cx="24" cy="24" r="10" fill="#f7c56b"/><g stroke="#f7c56b" stroke-width="3.5" stroke-linecap="round"><path d="M24 4v6M4 24h6M9.9 9.9l4.2 4.2M38.1 9.9l-4.2 4.2"/></g><path d="M22 52h26a10 10 0 0 0 0-20 14 14 0 0 0-26 4 8 8 0 0 0 0 16z" fill="#c9d3e3"/></svg>',
+  cloud: '<svg viewBox="0 0 64 64"><path d="M18 50h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#aab6c8"/></svg>',
+  fog: '<svg viewBox="0 0 64 64"><path d="M18 36h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#8b98aa"/><g stroke="#aab6c8" stroke-width="4" stroke-linecap="round"><path d="M12 46h40M18 55h28"/></g></svg>',
+  rain: '<svg viewBox="0 0 64 64"><path d="M18 40h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#aab6c8"/><g stroke="#7fb6ff" stroke-width="4" stroke-linecap="round"><path d="M22 48l-3 8M34 48l-3 8M46 48l-3 8"/></g></svg>',
+  snow: '<svg viewBox="0 0 64 64"><path d="M18 40h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#aab6c8"/><g fill="#eef2f6"><circle cx="22" cy="52" r="3"/><circle cx="33" cy="56" r="3"/><circle cx="44" cy="52" r="3"/></g></svg>',
+  storm: '<svg viewBox="0 0 64 64"><path d="M18 38h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#8b98aa"/><path d="M34 40l-8 12h8l-4 10 12-15h-8l4-7z" fill="#f7c56b"/></svg>',
+};
+function wmo(c, day = 1) {
+  if (c === 0) return ['Clear', day ? 'sun' : 'moon']; if (c === 1) return ['Mostly clear', day ? 'sun' : 'moon'];
+  if (c === 2) return ['Partly cloudy', 'partly']; if (c === 3) return ['Overcast', 'cloud'];
+  if (c === 45 || c === 48) return ['Fog', 'fog']; if (c >= 51 && c <= 57) return ['Drizzle', 'rain'];
+  if (c >= 61 && c <= 67) return ['Rain', 'rain']; if (c >= 71 && c <= 77) return ['Snow', 'snow'];
+  if (c >= 80 && c <= 82) return ['Showers', 'rain']; if (c === 85 || c === 86) return ['Snow showers', 'snow'];
+  if (c >= 95) return ['Thunderstorm', 'storm']; return ['—', 'cloud'];
+}
+const flight = (m) => m.flightIata ? m.flightIata.replace(/^([A-Z0-9]{2})(\d)/, '$1 $2') : (m.callsign || m.reg || String(m.hex || '').toUpperCase());
+const logo = (m, cls = '') => { const a = m.airline || {}; return a.iata
+  ? `<img class="logo ${cls}" src="https://pics.avs.io/320/128/${esc(a.iata)}.png" onerror="this.outerHTML='<div class=&quot;logo t ${cls}&quot;>${esc(a.icao || '')}</div>'">`
+  : `<div class="logo t ${cls}">${esc((m.callsign || '').slice(0, 3) || '✈')}</div>`; };
+const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'now' : m < 60 ? m + 'm' : Math.round(m / 60) + 'h'; };
+
+function clock() {
+  const d = new Date(), t = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).split(' ');
+  $('clock').innerHTML = `${t[0]}<small>${t[1] || ''}</small>`;
+  $('date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+let photos = [], pi = 0, layer = 0, bgMode = 'sky';
+function nextPhoto() {
+  if (!photos.length || bgMode !== 'photos') return;
+  const url = photos[pi++ % photos.length].url, img = new Image();
+  img.onload = () => {
+    const ls = $('bg').children, a = ls[layer], b = ls[1 - layer];
+    b.style.backgroundImage = `url("${url}")`; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); a.classList.remove('show');
+    layer = 1 - layer;
+  };
+  img.src = url;
+}
+
+/* ---- calendar: same rules as Kitchen Home's card (ical.js does the parsing) ---- */
+let calFeeds = [], calEvents = [];
+const fmtTime = (ms) => { const d = new Date(ms); let h = d.getHours(); const m = d.getMinutes(), ap = h >= 12 ? 'p' : 'a'; h = h % 12 || 12; return h + (m ? ':' + String(m).padStart(2, '0') : '') + ap; };
+const dayLabel = (ds, today) => { const n = Math.round((ds - today) / 86400000); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : new Date(ds).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }); };
+const showLoc = (loc) => !!loc && !/(microsoft teams|teams meeting|^teams$|zoom|google meet|webex|https?:\/\/)/i.test(loc);
+function calWindow() { const d = new Date(); return { start: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), end: new Date(d.getFullYear(), d.getMonth(), d.getDate() + CAL.days).getTime() }; }
+function calLoad(feeds) {
+  const { start, end } = calWindow(), all = [];
+  calFeeds = feeds;
+  feeds.forEach((f, i) => { try { occurrences(parseIcs(f.ics), start, end, i).forEach((e) => all.push(e)); } catch (e) { } });
+  const seen = new Map();
+  all.filter((e) => !/^free$/i.test(e.title.trim()) && !/^cancell?ed\s*:/i.test(e.title.trim()))
+    .sort((a, b) => a.start - b.start || a.source - b.source)
+    .forEach((e) => { const k = e.title.trim().toLowerCase() + '|' + e.start; if (!seen.has(k)) seen.set(k, e); });
+  calEvents = [...seen.values()];
+  calRender();
+}
+function calRender() {
+  if (!calFeeds.length) { $('cal').classList.add('hidden'); return; }
+  const now = Date.now(), { start } = calWindow();
+  let html = '';
+  for (let i = 0; i < CAL.days; i++) {
+    const d0 = new Date(start); d0.setDate(d0.getDate() + i); const ds = d0.getTime();
+    const d1 = new Date(d0); d1.setDate(d1.getDate() + 1); const de = d1.getTime();
+    const items = calEvents.filter((e) => (e.allDay ? e.start < de && e.end > ds : e.start >= ds && e.start < de && (e.end > now || e.start >= now)));
+    if (!items.length) continue;
+    items.sort((a, b) => (b.allDay - a.allDay) || a.start - b.start);
+    html += `<div class="cal-day">${dayLabel(ds, start)}</div>`;
+    items.forEach((e) => {
+      const live = !e.allDay && e.start <= now && e.end > now;
+      const generic = /^(busy|tentative|away|out of office|working elsewhere)$/i.test(e.title.trim());
+      const f = calFeeds[e.source] || {};
+      const title = generic ? `${f.name || 'Calendar'} · ${e.title.trim().toLowerCase()}` : e.title;
+      html += `<div class="cal-ev${live ? ' live' : ''}${generic ? ' fb' : ''}" style="--c:${esc(f.color || CAL.palette[(f.i || 0) % CAL.palette.length])}">`
+        + `<span class="cal-bar"></span><span class="cal-when">${e.allDay ? 'All day' : fmtTime(e.start) + '–' + fmtTime(e.end)}</span>`
+        + `<span class="cal-title">${esc(title)}${showLoc(e.location) ? `<span class="cal-loc"> · ${esc(e.location)}</span>` : ''}</span></div>`;
+    });
+  }
+  $('cal-list').innerHTML = html || `<div class="off" style="font-size:2.1vh;margin-top:1vh">Nothing scheduled for the next ${CAL.days} days</div>`;
+  $('cal').classList.remove('hidden');
+}
+
+/* ---- LAX ---- */
+function laxRender(d) {
+  const t = d.today || {}, by = t.byRunway || {}, ga = d.goArounds || {}, typ = (ga.typical || {});
+  const flow = d.flow;
+  $('flow').textContent = flow === 'east' ? 'East flow · departures over the city' : flow === 'west' ? 'West flow · departing over the ocean' : '';
+  $('flow').className = 'chip' + (flow === 'east' ? ' east' : '') + (flow ? '' : ' hidden');
+  const r25 = (k) => by[k + ' takeoff'] || 0;
+  const st = (k, v, s = '') => `<div class="st"><span>${k}</span><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`;
+  $('stats').innerHTML = st('Takeoffs today', (r25('25L') + r25('25R')).toLocaleString())
+    + st('25R / 25L', `${r25('25R')}<small>/</small>${r25('25L')}`)
+    + st('Heavies', t.heavies != null ? t.heavies : '–')
+    + st('Go-arounds', t.goArounds != null ? t.goArounds : '–', typ.perDay != null ? `typ. ${typ.perDay.toFixed(1)}/day` : '');
+  const m = (d.live || [])[0];
+  if (m) {
+    const l = m.last || {}, o = (m.route || {}).other;
+    $('live').innerHTML = `<div class="now">TAKING OFF NOW · RUNWAY ${esc(m.runway)}${m.heavy ? ' · HEAVY' : ''}${d.live.length > 1 ? ` · +${d.live.length - 1} more` : ''}</div>`
+      + `${logo(m)}<div><div class="id"><b>${esc(flight(m))}</b><span>${esc((m.airline || {}).name || (m.aircraft || {}).registered_owner || 'Private / unlisted')} · ${esc(m.typeName || m.type || '')}</span></div>`
+      + (o ? `<div class="route">to <b>${esc(o.municipality || o.name || o.iata_code)}</b> (${esc(o.iata_code || o.icao_code)})${m.miles ? ` · ${m.miles.toLocaleString()} mi` : ''}</div>` : '') + '</div>'
+      + `<div class="nums">${l.alt === 0 ? 'on the runway' : l.alt != null ? `${Number(l.alt).toLocaleString()}<small> ft</small>` : ''}<br>`
+      + `${l.gs ? `${Math.round(l.gs * 1.15078)}<small> mph</small>` : ''}${l.rate ? `<br>${Math.abs(l.rate).toLocaleString()}<small> ft/min</small>` : ''}</div>`;
+    $('live').classList.remove('hidden');
+  } else $('live').classList.add('hidden');
+  const sp = (d.special || []).find((s) => s.isLive || Date.now() - Date.parse(s.at) < 3 * 3600000);
+  if (sp) {
+    const verb = sp.kind === 'predepart' ? (sp.eta_min ? `departing in ~${Math.round(sp.eta_min)} min` : 'taxiing to depart')
+      : sp.kind === 'takeoff' ? (sp.isLive ? 'taking off now' : `departed ${ago(sp.at)} ago`) : sp.kind === 'landing' ? 'landing' : (sp.kind || '');
+    $('special').innerHTML = `<span>✈</span><span><b>${esc(sp.label || sp.desc || sp.type)}</b> · ${esc(sp.callsign || sp.reg || '')} · ${esc(verb)}</span>`;
+    $('special').classList.remove('hidden');
+  } else $('special').classList.add('hidden');
+  const rec = (d.recent || []).filter((x) => !m || x.hex !== m.hex);
+  $('recent').innerHTML = rec.length ? rec.map((x) => { const o = (x.route || {}).other;
+    return `<div class="tk">${logo(x, 'sm')}<b>${esc(flight(x))}</b><span class="w">${o ? esc(o.municipality || o.name) : ''} <i>· ${esc(x.typeName || x.type || '')}</i></span>`
+      + `<span class="rw${x.heavy ? ' hv' : ''}">${x.heavy ? 'Heavy · ' : ''}${esc(x.runway)}</span><span class="a">${ago(x.start)}</span></div>`; }).join('')
+    : `<div class="off" style="font-size:2vh">${flow === 'east' ? 'East flow: departures are using the 7s, over the city' : 'No south-runway takeoffs lately'}</div>`;
+  $('airlines').innerHTML = (t.byAirline || []).slice(0, 7).map(([n, c]) => `<span>${esc(n.replace(/ (Air ?Lines|Airlines|Airways|Express)$/i, ''))}<b>${c}</b></span>`).join('');
+}
+
+window.onNative = (kind, d) => {
+  if (kind === 'prefs' && d) {
+    bgMode = d.background === 'photos' ? 'photos' : 'sky';
+    $('sky').classList.toggle('hidden', bgMode !== 'sky'); $('bg').classList.toggle('hidden', bgMode === 'sky');
+    $('shade').classList.toggle('sky-on', bgMode === 'sky');
+    if (bgMode === 'photos') { Native.load('photos'); setInterval(() => Native.load('photos'), 6 * 3600000); }
+  }
+  if (kind === 'photos' && d && d.length) { const first = !photos.length; photos = d; if (first) nextPhoto(); }
+  if (kind === 'weather' && d && d.current) {
+    Sky.weather(d);
+    const c = d.current, dd = d.daily, [desc, icon] = wmo(c.weather_code, c.is_day);
+    $('wx-i').innerHTML = ICONS[icon]; $('wx-t').textContent = Math.round(c.temperature_2m); $('wx-d').textContent = desc;
+    $('wx-hl').textContent = `H ${Math.round(dd.temperature_2m_max[0])}°  L ${Math.round(dd.temperature_2m_min[0])}°`;
+    $('wx-f').textContent = `Feels ${Math.round(c.apparent_temperature)}° · ${Math.round(c.wind_speed_10m)} mph`;
+    $('wx-days').innerHTML = dd.time.map((t, i) => `<div><div class="off">${i ? new Date(t + 'T12:00').toLocaleDateString('en-US', { weekday: 'short' }) : 'Today'}</div>`
+      + `${ICONS[wmo(dd.weather_code[i])[1]]}<div>${Math.round(dd.temperature_2m_max[i])}°<span class="lo">${Math.round(dd.temperature_2m_min[i])}°</span></div></div>`).join('');
+  }
+  if (kind === 'temps' && d) {
+    const now = Date.now() / 1000;
+    $('indoor').innerHTML = d.map((r) => `<div class="it${now - (r.updated || now) > 900 ? ' stale' : ''}"><span>${esc(r.room)}</span><b>${r.temp_f.toFixed(1)}°</b>`
+      + (r.humidity != null ? `<span class="h">${Math.round(r.humidity)}%</span>` : '') + '</div>').join('');
+    $('indoor').classList.toggle('hidden', !d.length);
+  }
+  if (kind === 'quote' && d && d.text) {
+    $('q-text').textContent = `“${d.text}”`; $('q-by').textContent = [d.title, d.author].filter(Boolean).join(' · ');
+    $('quote').classList.remove('hidden');
+  }
+  if (kind === 'rooms' && d) {
+    $('rooms').innerHTML = d.map((r) => `<span class="r${r.on ? '' : ' off'}">${esc(r.name)} `
+      + (!r.reachable ? '<span class="off">unreachable</span>' : r.on ? `<span class="bar"><i style="width:${Math.max(4, r.bri)}%"></i></span>${r.bri}%` : 'off') + '</span>').join('');
+  }
+  if (kind === 'calendar' && d) calLoad(d);
+  if (kind === 'lax' && d) laxRender(d);
+};
+
+function poll(kind, ms) { Native.load(kind); setInterval(() => Native.load(kind), ms); }
+clock(); setInterval(clock, 1000);
+Sky.start($('sky')); $('shade').classList.add('sky-on');
+Native.load('prefs'); setInterval(nextPhoto, 60000);
+poll('weather', 15 * 60000); poll('temps', 60000); poll('quote', 3600000); poll('rooms', 15000); poll('lax', 5000);
+poll('calendar', 10 * 60000); setInterval(calRender, 60000);
+let k = 0;
+setInterval(() => { k++; $('wrap').style.transform = `translate(${Math.round(Math.sin(k) * 14)}px, ${Math.round(Math.cos(k * 1.3) * 10)}px)`; }, 60000);
+</script>
+</body>
+</html>

@@ -32,6 +32,7 @@ ours; swap in your own (the spots to change are listed in [Part 5](#5-kitchen-ho
 | 8 | [Temperature history dashboard](#8-temperature-history-dashboard) | Part 7 |
 | 9 | [Calendar card](#9-calendar-card) | Part 5 |
 | 10 | [Quake Node (a spare phone as a quake sensor)](#10-quake-node-a-spare-phone-as-a-quake-sensor) | any Android 7+ phone, the desk-sense Pi |
+| 11 | [Living Room TV (Google TV: lights, alerts, dashboard screensaver)](#11-living-room-tv-google-tv-lights-alerts-dashboard-screensaver) | a Google TV / Android TV 9+ box with adb, a Hue bridge |
 | — | [Undo / recovery](#undo-and-recovery), [Known issues](#known-issues), [Repo map](#repo-map) | |
 
 **Echo Show 5 (1st gen, `checkers`)?** Same exploit, different files. See [docs/show5-checkers-notes.md](docs/show5-checkers-notes.md).
@@ -278,6 +279,97 @@ Galaxy S7 edge (Android 8).
   service and holds the phone awake: on the S7 it uses about half a core between the sensor HAL and `system_server`.
   Keep it on a charger. A lower rate with batching would be much cheaper; quake shaking only needs about 50-100 Hz.
 
+## 11. Living Room TV (Google TV: lights, alerts, dashboard screensaver)
+
+`app/living-room-tv` (`com.livingroomtv`, shows as **Home**) on the onn 4K Plus (Android 14) in the living room:
+
+- **Home panel.** The **star button** on the remote (or the Home tile, or `POST http://<tv>:8771/home`) opens a panel
+  on the right. Lights: each Hue room in `rooms` with its state, then On/Off, dimmer, brighter, Bright, Movie, Night
+  and the room's saved Hue scenes, via the Hue bridge's local API (about 0.1 s, works without Home Assistant).
+  Weather (Open-Meteo: now, high/low, the next days) and each room's temperature. Up/Down picks a row, Left/Right an
+  action, OK runs it, Back or star closes.
+- **Remote buttons.** `KeyService`, an accessibility service that only filters key presses: star closes any alert or
+  notification card that is up, otherwise opens or closes the Home panel; Back closes a card while one is up and
+  otherwise works as usual. Star is `KEYCODE_MACRO_1` (313; the settings cog is `KEYCODE_NOTIFICATION`, 83, and is left alone). Star only reaches the TV when Google TV's remote-button setup isn't using it for the receiver's input (Settings → Remotes & Accessories → Set up remote buttons → Input: none). Set `"home_key"` in config.json to use another keycode
+  (`adb logcat -s LRTV.key` prints every press). Keys sent with `adb shell input keyevent` don't pass through
+  accessibility filters, so test with a real press or a virtual device (`adb shell uinput -`).
+- **Notifications.** A foreground service listens on port 8771: `POST /notify {"title", "message", "priority":
+  "high"|"normal", "seconds"}` draws a card over whatever is playing (normal: bottom-right, 10 s; high: top-centre,
+  amber edge, 30 s). Cards never take focus, so the remote keeps driving the app underneath. Home Assistant's
+  `script.notify_tv` (home-assistant-config `packages/living_room_tv.yaml`) sends them.
+- **Quake alerts.** The same service long-polls desk-sense's `/alert` like Kitchen Home, so the card appears within
+  milliseconds of the Office Pi's alert and fills in with stations, LAX distance and USGS. Alerts older than 3 min when
+  first seen, and withdrawn ones, aren't shown.
+- **Screensaver.** `DashDream` is laid out like Kitchen Home on the Echo Show 8, minus the app tiles and media.
+  Background: a living sky (`assets/sky.js`) whose colour follows the sun from dawn through golden hour to night,
+  with the sun or moon on its arc, clouds by the current cloud cover, rain or snow falling, fog, lightning in
+  thunderstorms and stars on clear nights; config `"background": "photos"` switches to Bing photos. Left: clock, the Office Pi's quote of the day, the calendar (config `"calendars"`, the same
+  `[{name, url, color}]` private iCal links as Kitchen Home, parsed by `assets/ical.js`, a copy of Kitchen Home's
+  parser), the lights. Right: weather with a 5-day strip and room temperatures, and a LAX south-runway panel from
+  `lax-runways` and `lax-spotter`: today's 25L/25R takeoffs, heavies, go-arounds against the typical rate, east/west
+  flow, a live card while a departure is rolling or climbing out, special aircraft (rare types, VIP, military), the
+  latest takeoffs with airline logos, and today's top airlines. It drifts a little every minute. Alerts and
+  notifications draw over it.
+- **Screensaver, Home Assistant version** (config `"layout": "ha"`, `assets/ha.html`): the Home dashboard's
+  LAX and climate as one animated screen over the same living sky. Header: clock, weather now and the next three
+  days (high, low, chance of rain), home/away with sunrise/sunset on a sun arc, and the dashboard's badges. LAX south
+  runways (most of the screen, refreshed every 6 s from `lax-runways`): the live departure (or the last one) with
+  airline logo, destination, aircraft and distance and altitude/speed/climb gauges; a climb-out radar with the
+  runways, the coast, live planes with trails and where recent departures were last seen; today's takeoffs as a ring
+  split by airline; 25R/25L, heavies, go-arounds against typical, the last hour's takeoffs, international flights
+  and longest trip; takeoffs per 5 minutes over the last hour; the latest departures; the hour's top destinations;
+  and go-arounds per day over the last 60 days. Right: climate, a big gauge per room (humidity, 24-hour range, 3-hour
+  trend) over 24 hours of history from Home Assistant. `Native.ha(ids)` reads Home Assistant on the Java side and passes
+  only states, units and a short list of safe attributes to the page (no GPS from `person.*`, no token).
+- **Super min** (Home panel, Living room row): one lamp at 1% and the rest of the room off (config
+  `"super_min_room"`, default `"Living room"`, and `"super_min_light"`, default `"Living Room 2"`).
+- **Star button keeps working**: force-stopping the app makes Android drop KeyService from the enabled accessibility
+  services, which silently turns off the star and Back buttons. With WRITE_SECURE_SETTINGS granted, HubService adds
+  it back whenever it starts (config `"keep_keys": false` turns that off). Avoid `am force-stop com.livingroomtv`.
+- **Rain screen** (`assets/rain.html`): while it's raining the screensaver (and DashActivity) switch to a rain
+  page and switch back when it stops. "Raining" = the El Segundo gauge tipped in the last 30 minutes (rain-views'
+  `data.json`, config `"rain_url"`), or Open-Meteo has rain falling now; checked every 2 minutes. Config
+  `"rain_screen"`: `"auto"` (default), `"always"` (for testing) or `"off"`. The page: how hard it's raining (from the
+  last 15 minutes) and rain by window (15 min to season); a 2-hour radar loop (RainViewer, free tier: zoom 7, past
+  frames only) over Esri's dark gray canvas with range rings and GOES lightning from the last hour; this storm
+  (total, start, duration, peak, rain per interval with a running total, rank among storms on record); the next 3
+  hours in 15-minute steps (Open-Meteo) and the chance of rain over the next 12 (NWS); this season against last
+  season on the same date.
+- **Timing**: the screensaver starts after the system `screen_off_timeout` and the box sleeps at the secure
+  `sleep_timeout`, both counted from the last button press. Here: 5 minutes idle, then 45 minutes of dashboard
+  (`settings put system screen_off_timeout 300000`, `settings put secure sleep_timeout 3000000`).
+- **Dashboard on demand**: `DashActivity` shows the same page as an ordinary full-screen app (any button except
+  volume closes it), so Home Assistant can wake the TV into it: `am start -n com.livingroomtv/.DashActivity` over adb,
+  or `POST /dash` on port 8771. (Apps can't start the real screensaver without root; `cmd dreams start-dreaming`
+  needs root on Google TV 14.) It doesn't keep the screen on, so the screensaver takes over after the idle time.
+  The home-assistant-config repo's `packages/living_room_tv.yaml` does this when someone gets home.
+- **Room temperatures** (`Data.temps`, config `"sensors"`, Kitchen Home's format): `"192.168.4.34"` is a Pi serving
+  `:8765/reading` (Office, Bedroom by default); `"ha:living_room=+1.4"` reads Home Assistant's
+  `sensor.living_room_temperature`/`_humidity`, which needs `"ha_url"` and `"ha_token"` in the TV's config.json.
+- **In Home Assistant too**: `app/living-room-tv/publish-ha.sh` (run on the HA host) copies `ha.html`, `rain.html`
+  and `sky.js` to HA's `www/tv/`, so they open at `/local/tv/ha.html` and `/local/tv/rain.html` inside an iframe card.
+  There, `native-web.js` stands in for the app's Native bridge: entity states and history come from the parent HA
+  page (same origin, already signed in), LAX and rain from `/local/lax/state.json` and `/local/rain/data.json`, the
+  weather from Open-Meteo at HA's home location. On the TV the app's bridge exists and the file does nothing. The
+  home-assistant-config repo's **Screens** dashboard (`/home-screens`) has a tab for each.
+- **Setup** (the app's private settings live only on the TV, never in this public repo; see
+  `app/living-room-tv/config.example.json`):
+  ```sh
+  APP=living-room-tv ACTIVITY=.HomeActivity scripts/build-kitchen-home.sh --install <tv-ip>
+  adb shell mkdir -p /sdcard/Android/data/com.livingroomtv/files
+  adb push config.json /sdcard/Android/data/com.livingroomtv/files/config.json   # Hue host + key, lat/lon, rooms
+  adb shell appops set com.livingroomtv SYSTEM_ALERT_WINDOW allow                    # draw over other apps
+  adb shell settings put secure screensaver_components com.livingroomtv/.DashDream
+  adb shell am broadcast -n com.livingroomtv/.BootReceiver                           # start the service now
+  # star / Back buttons: add KeyService to the enabled accessibility services, keeping any that are already there
+  adb shell settings put secure enabled_accessibility_services "$(adb shell settings get secure enabled_accessibility_services | tr -d '\r\n'):com.livingroomtv/com.livingroomtv.KeyService"
+  adb shell settings put secure accessibility_enabled 1
+  # lets the app put KeyService back if Android drops it (a force-stop turns accessibility services off)
+  adb shell pm grant com.livingroomtv android.permission.WRITE_SECURE_SETTINGS
+  ```
+  Undo the screensaver with `adb shell settings delete secure screensaver_components` (back to Google's).
+  `adb shell screencap -p /sdcard/s.png` captures the dashboard for checking it.
+
 ## Undo and recovery
 
 - **Re-enable any Amazon package:** `scripts\debloat.ps1 -Restore` (or `-Only <pkg>`), and `adb shell pm enable <pkg>` for the OTA packages.
@@ -299,6 +391,7 @@ Galaxy S7 edge (Android 8).
 ```
 app/kitchen-home/      the home screen app (Java + HTML/JS/CSS), README with all features
 app/quake-node/        Quake Node: a spare phone as a second quake sensor for desk-sense
+app/living-room-tv/    Living Room TV: Hue light panel, on-screen notifications and quake alerts, dashboard screensaver
 config/debloat.txt     packages removed in Part 2
 docs/runbook.md        the full step-by-step log with everything we hit
 docs/*-review.md       what we checked in the amonet and boot-root downloads before running them

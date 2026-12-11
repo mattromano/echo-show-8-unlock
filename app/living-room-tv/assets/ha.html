@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Screensaver, Home Assistant version (config "layout": "ha"). Everything on the Home dashboard, drawn as one
+     animated screen over the living sky (sky.js):
+       header   clock, weather now and the next three days, sun arc, home/away and the dashboard badges
+       LAX      live (or last) departure with altitude/speed/climb gauges, a climb-out radar (runways, coast, live
+                planes with trails, recent departures), today's takeoffs as a ring split by airline, takeoffs per 5 min
+                over the last hour, the latest departures, top destinations, go-arounds over the last 60 days
+       right    climate: a big gauge per room (humidity, 24 h range, 3 h trend) and 24 hours of history
+     Data: Native.ha(ids) -> onNative("ha"), Native.load(kind) -> onNative(kind) for weather, temps, history, laxraw.
+     The Java side filters Home Assistant to states and safe attributes (no GPS, no token). Drifts every minute. -->
+<style>
+  :root { --card: rgba(10,14,22,.66); --tile: rgba(255,255,255,.055); --line: rgba(255,255,255,.08); --text: #eef2f6; --muted: #8b98aa;
+          --ok: #5fd68f; --warn: #ffcf5a; --bad: #ff7a72; --blue: #6fb3ff; --amber: #ffa63d; --violet: #b18cff; --pink: #ff6f91; --teal: #3fd0d4; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text); font-family: Roboto, "Noto Sans", sans-serif; overflow: hidden; }
+  .sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .shade { position: fixed; inset: 0; background: radial-gradient(ellipse at 30% 40%, rgba(0,0,0,.05), rgba(0,0,0,.4)); }
+  #wrap { position: absolute; inset: 2.6vh 2vw; display: grid; grid-template-rows: auto 1fr; gap: 1.8vh; transition: transform 4s ease; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 2.2vh; padding: 1.5vh 1vw; box-shadow: 0 1vh 3vh rgba(0,0,0,.25);
+          min-height: 0; overflow: hidden; position: relative; }
+  .h { display: flex; align-items: center; gap: .6vw; font-size: 2.1vh; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .h i { width: .8vh; height: .8vh; border-radius: 50%; background: var(--c); box-shadow: 0 0 1vh var(--c); }
+  .h em { margin-left: auto; font-style: normal; letter-spacing: 0; text-transform: none; }
+  .muted { color: var(--muted); } .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  svg text { font-family: Roboto, sans-serif; }
+
+  /* header */
+  header { display: grid; grid-template-columns: auto 1fr auto; gap: 1.6vw; align-items: stretch; }
+  .clock { font-size: 11vh; font-weight: 200; letter-spacing: -.035em; line-height: .88; text-shadow: 0 .4vh 2.4vh rgba(0,0,0,.5); }
+  .clock small { font-size: 3.4vh; font-weight: 300; margin-left: .4vw; color: rgba(238,242,246,.7); letter-spacing: 0; }
+  .date { font-size: 2.5vh; font-weight: 300; color: rgba(238,242,246,.85); margin-top: .8vh; }
+  .wxh { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 1.2vw; align-items: center; padding: 1.2vh 1.2vw; }
+  .wxh .ic svg { width: 8vh; height: 8vh; display: block; }
+  .wxh .tt { font-size: 6.4vh; font-weight: 300; line-height: 1; }
+  .wxh .dd { font-size: 1.8vh; color: var(--muted); margin-top: .4vh; white-space: nowrap; }
+  .days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: 0; gap: .5vw; }
+  .day { display: grid; grid-template-columns: auto minmax(0, 1fr); min-width: 0; overflow: hidden; grid-template-rows: auto auto; column-gap: .45vw; align-items: center; background: rgba(255,255,255,.055); border-radius: 1.4vh; padding: .8vh .6vw; }
+  .day .ic2 { grid-row: span 2; width: 4.4vh; height: 4.4vh; } .day .ic2 svg { width: 100%; height: 100%; display: block; }
+  .day b { font-size: 2vh; font-weight: 500; } .day b span { color: var(--muted); font-weight: 400; margin-left: .4vw; font-size: 1.6vh; }
+  .day .t { font-size: 2.2vh; white-space: nowrap; } .day .t i { font-style: normal; color: var(--muted); margin-left: .25vw; }
+  .day .t u { text-decoration: none; color: #7fb6ff; font-size: 1.7vh; margin-left: .5vw; }
+  .side { display: grid; grid-template-rows: auto auto; gap: 1vh; min-width: 24vw; }
+  .who { display: flex; align-items: center; gap: .8vw; padding: 1vh 1vw; }
+  .who .av { width: 4.6vh; height: 4.6vh; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 2vh; background: #283246; position: relative; flex: none; }
+  .who .av::after { content: ''; position: absolute; right: -.2vh; bottom: -.2vh; width: 1.4vh; height: 1.4vh; border-radius: 50%; background: var(--muted); border: .3vh solid #0b0f16; }
+  .who.home .av::after { background: var(--ok); box-shadow: 0 0 1vh var(--ok); }
+  .who b { font-size: 2.2vh; font-weight: 500; display: block; } .who span { font-size: 1.55vh; color: var(--muted); white-space: nowrap; }
+  #sunarc { width: 11vw; height: 5.4vh; margin-left: auto; flex: none; }
+  .badges { display: flex; flex-wrap: wrap; gap: .5vw; justify-content: flex-end; }
+  .badge { font-size: 1.6vh; background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: .55vh .8vw; white-space: nowrap; }
+  .badge span { color: var(--muted); margin-right: .35vw; }
+
+  /* main */
+  main { display: grid; grid-template-columns: 1.85fr 1fr; gap: 1.2vw; min-height: 0; }
+  .lax { display: grid; grid-template-columns: 1fr 1.05fr 1.15fr; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 1.2vh 1vw; padding: 1.6vh 1.1vw; --c: var(--amber); }
+  .lax > .h { grid-column: 1 / -1; }
+  .flow { font-size: 1.55vh; padding: .35vh .8vw; border-radius: 99px; background: rgba(255,166,61,.16); color: #ffd39a; }
+  .flow.east { background: rgba(63,208,212,.16); color: #a6eef0; }
+  .live { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.1fr) auto; gap: 1.1vw; align-items: center; padding: 1.1vh 1vw;
+          border-radius: 1.6vh; background: linear-gradient(90deg, rgba(255,166,61,.22), rgba(255,166,61,.04) 70%); border: 1px solid rgba(255,166,61,.35); position: relative; overflow: hidden; }
+  .live::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.08), transparent); transform: translateX(-100%); animation: sweep 3.5s linear infinite; }
+  @keyframes sweep { to { transform: translateX(100%); } }
+  .live.idle { background: var(--tile); border-color: var(--line); } .live.idle::before { display: none; }
+  .tag { font-size: 1.7vh; font-weight: 600; letter-spacing: .12em; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live .id { min-width: 0; }
+  .live.idle .tag { color: var(--muted); }
+  .live .id b { font-size: 4.8vh; font-weight: 600; line-height: 1.05; display: block; letter-spacing: -.01em; white-space: nowrap; }
+  .live .id span { font-size: 2vh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .live .rt { font-size: 2.8vh; min-width: 0; } .live .rt b { font-weight: 600; } .live .rt span { display: block; font-size: 1.85vh; color: var(--muted); margin-top: .3vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .logo { width: 14vh; height: 5.4vh; object-fit: contain; background: #fff; border-radius: .9vh; padding: .35vh .5vw; display: block; }
+  .logo.t { display: grid; place-items: center; background: #283246; color: var(--text); font-weight: 700; font-size: 1.9vh; }
+  .logo.sm { width: 8.4vh; height: 3.2vh; border-radius: .5vh; padding: .15vh .25vw; font-size: 1.2vh; }
+  .gauges { display: flex; gap: .5vw; }
+  .gauges svg { width: 9.6vh; height: 9.6vh; display: block; }
+  .radar { position: relative; border-radius: 1.6vh; overflow: hidden; background: radial-gradient(ellipse at 62% 55%, rgba(30,60,90,.55), rgba(5,10,18,.8)); border: 1px solid var(--line); min-height: 0; }
+  .radar svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .radar .cap { position: absolute; left: .8vw; top: .7vh; font-size: 1.7vh; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; z-index: 1; }
+  .ringbox { display: grid; grid-template-columns: auto 1fr; gap: .9vw; align-items: center; min-height: 0; }
+  .ringbox svg { width: 15vh; height: 15vh; }
+  .legend { display: grid; gap: .45vh; font-size: 1.8vh; min-width: 0; }
+  .legend div { display: flex; align-items: center; gap: .45vw; white-space: nowrap; overflow: hidden; }
+  .legend i { width: 1.3vh; height: 1.3vh; border-radius: .3vh; flex: none; } .legend b { margin-left: auto; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .minis { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5vw; }
+  .mini { background: var(--tile); border-radius: 1.2vh; padding: .9vh .7vw; min-width: 0; }
+  .mini span { display: block; font-size: 1.6vh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini b { font-size: 3.4vh; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mini small { font-size: 1.6vh; color: var(--muted); margin-left: .25vw; font-weight: 400; }
+  .bars { width: 100%; height: 7vh; display: block; }
+  .rightlax { display: flex; flex-direction: column; gap: .9vh; min-height: 0; }
+  .list { min-height: 0; overflow: hidden; -webkit-mask-image: linear-gradient(#000 80%, transparent); }
+  .row { display: grid; grid-template-columns: 8.4vh minmax(0, 1fr) auto; gap: .8vw; align-items: center; font-size: 2.25vh; padding: .55vh 0; border-top: 1px solid var(--line); animation: rowin .6s ease both; }
+  .row:first-child { border-top: 0; }
+  @keyframes rowin { from { opacity: 0; transform: translateY(-.6vh); } }
+  .row b { font-weight: 500; white-space: nowrap; } .row .w { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .row .w i { font-style: normal; color: var(--muted); display: block; font-size: 1.7vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .mi { font-size: 1.8vh; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row .a { font-size: 1.8vh; color: var(--muted); min-width: 2.6vw; text-align: right; font-variant-numeric: tabular-nums; }
+  .hv { font-size: 1.4vh; font-weight: 600; letter-spacing: .08em; color: #ffd39a; background: rgba(255,166,61,.18); border-radius: .5vh; padding: .1vh .35vw; margin-left: .3vw; }
+  .chips { display: flex; flex-wrap: wrap; gap: .4vw; max-height: 7vh; overflow: hidden; }
+  .chip { font-size: 1.85vh; padding: .3vh .65vw; border-radius: 99px; background: var(--tile); white-space: nowrap; }
+  .chip b { font-weight: 500; margin-left: .3vw; color: #ffd39a; }
+  .foot { grid-column: 1 / -1; display: grid; grid-template-columns: .8fr 1.2fr 1fr; gap: 1vw; align-items: end; }
+  .spark { width: 100%; height: 6vh; display: block; }
+  .sub { font-size: 1.6vh; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-bottom: .4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* right column */
+  .rcol { display: grid; min-height: 0; }
+  .climate { --c: var(--blue); display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 1.4vh; padding: 2vh 1.4vw; }
+  .rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7vw; }
+  .rg { text-align: center; background: var(--tile); border-radius: 1.8vh; padding: 1.4vh .4vw 1.2vh; }
+  .rg svg { width: min(100%, 15vh); height: auto; aspect-ratio: 1; display: block; margin: 0 auto; }
+  .rg b { display: block; font-size: 2.5vh; font-weight: 500; margin-top: .2vh; }
+  .rg span { display: block; font-size: 1.65vh; color: var(--muted); margin-top: .4vh; line-height: 1.35; }
+  .histbox { position: relative; min-height: 0; }
+  #hist { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="sky" class="sky"></canvas>
+<div class="shade"></div>
+<div id="wrap">
+  <header>
+    <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
+    <div class="card wxh"><div class="ic" id="wxi"></div><div><div class="tt" id="wxt">--°</div><div class="dd" id="wxd"></div></div><div class="days" id="days"></div></div>
+    <div class="side">
+      <div class="card who" id="who"><div class="av">M</div><div><b id="whoState">—</b><span id="whoSub"></span></div><svg id="sunarc" viewBox="0 0 200 60"></svg></div>
+      <div class="badges" id="badges"></div>
+    </div>
+  </header>
+  <main>
+    <section class="card lax">
+      <div class="h"><i></i>LAX south runways · departures<em><span class="flow" id="flow"></span></em></div>
+      <div class="live idle" id="live"></div>
+      <div class="radar"><div class="cap">Climb-out · live</div><svg id="radar" viewBox="0 0 300 330" preserveAspectRatio="xMidYMid slice"></svg></div>
+      <div class="rightlax">
+        <div class="ringbox"><svg id="ring" viewBox="0 0 120 120"></svg><div class="legend" id="legend"></div></div>
+        <div class="minis" id="minis"></div>
+      </div>
+      <div class="list" id="list"></div>
+      <div class="foot">
+        <div><div class="sub">Takeoffs per 5 min · last hour</div><svg class="bars" id="bars" preserveAspectRatio="none" viewBox="0 0 240 60"></svg></div>
+        <div><div class="sub">Top destinations · last hour</div><div class="chips" id="dests"></div></div>
+        <div><div class="sub" id="gaLabel">Go-arounds per day</div><svg class="spark" id="gaSpark" preserveAspectRatio="none" viewBox="0 0 300 40"></svg></div>
+      </div>
+    </section>
+    <section class="rcol">
+      <div class="card climate"><div class="h"><i></i>Climate<em id="pressure" class="muted"></em></div><div class="rings" id="rings"></div>
+        <div class="sub">Last 24 hours</div><div class="histbox"><svg id="hist"></svg></div></div>
+    </section>
+  </main>
+</div>
+<script src="native-web.js"></script>
+<script src="sky.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const IDS = ['sensor.office_pressure', 'sensor.rain_el_segundo_24h', 'sensor.lax_aircraft_tracked', 'person.matt', 'sensor.sun_next_setting', 'sensor.sun_next_rising'];
+const ICONS = {
+  sun: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="12" fill="#f7c56b"/><g stroke="#f7c56b" stroke-width="4" stroke-linecap="round"><path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.6 13.6l5.7 5.7M44.7 44.7l5.7 5.7M13.6 50.4l5.7-5.7M44.7 19.3l5.7-5.7"/></g></svg>',
+  moon: '<svg viewBox="0 0 64 64"><path d="M40 10a22 22 0 1 0 14 34A20 20 0 0 1 40 10z" fill="#c9d3e3"/></svg>',
+  partly: '<svg viewBox="0 0 64 64"><circle cx="24" cy="24" r="10" fill="#f7c56b"/><path d="M22 52h26a10 10 0 0 0 0-20 14 14 0 0 0-26 4 8 8 0 0 0 0 16z" fill="#c9d3e3"/></svg>',
+  cloud: '<svg viewBox="0 0 64 64"><path d="M18 50h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#aab6c8"/></svg>',
+  rain: '<svg viewBox="0 0 64 64"><path d="M18 40h30a12 12 0 0 0 0-24 16 16 0 0 0-30 5 9.5 9.5 0 0 0 0 19z" fill="#aab6c8"/><g stroke="#7fb6ff" stroke-width="4" stroke-linecap="round"><path d="M22 48l-3 8M34 48l-3 8M46 48l-3 8"/></g></svg>',
+};
+const wxIcon = (c, day) => c === 0 || c === 1 ? (day ? 'sun' : 'moon') : c === 2 ? 'partly' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95 ? 'rain' : 'cloud';
+const WMO = (c) => ({ 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Fog' })[c] || (c >= 95 ? 'Thunderstorm' : c >= 80 ? 'Showers' : c >= 71 ? 'Snow' : c >= 61 ? 'Rain' : c >= 51 ? 'Drizzle' : '');
+const PAL = ['#ffa63d', '#6fb3ff', '#5fd68f', '#ff6f91', '#b18cff', '#3fd0d4', '#ffd36b', '#8b98aa'];
+const fmtT = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const hr = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric' }).replace(' ', '').toLowerCase();
+const flight = (m) => m.flightIata ? m.flightIata.replace(/^([A-Z0-9]{2})(\d)/, '$1 $2') : (m.callsign || m.reg || String(m.hex || '').toUpperCase());
+const logo = (m, cls = '') => { const a = m.airline || {}; return a.iata
+  ? `<img class="logo ${cls}" src="https://pics.avs.io/320/128/${esc(a.iata)}.png" onerror="this.outerHTML='<div class=&quot;logo t ${cls}&quot;>${esc(a.icao || '')}</div>'">`
+  : `<div class="logo t ${cls}">${esc((m.callsign || '').slice(0, 3) || '✈')}</div>`; };
+const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'now' : m < 60 ? m + 'm' : Math.round(m / 60) + 'h'; };
+const short = (n) => String(n || '').replace(/ (Air ?Lines|Airlines|Airways|Express|International)$/i, '');
+
+let S = {}, temps = [], hist = {}, lax = null;
+const st = (id) => S[id] || null;
+const val = (id) => { const e = st(id); return !e || e.s === 'unavailable' || e.s === 'unknown' ? null : e.s; };
+const num = (id, d = 1) => { const v = parseFloat(val(id)); return isNaN(v) ? null : +v.toFixed(d); };
+const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+
+/* ---------- small SVG helpers ---------- */
+function arcPath(cx, cy, r, a0, a1) {
+  const p = (a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)], [x0, y0] = p(a0), [x1, y1] = p(a1);
+  return `M${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1.toFixed(2)},${y1.toFixed(2)}`;
+}
+let gid = 0;
+/** 270° gauge; frac 0..1 */
+function gauge(frac, color, big, small, label) {
+  const id = 'g' + (gid++ % 1000), a0 = Math.PI * .75, a1 = a0 + Math.PI * 1.5 * Math.max(.001, Math.min(.999, frac));
+  return `<svg viewBox="0 0 100 100"><defs><linearGradient id="${id}" x1="0" x2="1"><stop offset="0" stop-color="${color}" stop-opacity=".45"/><stop offset="1" stop-color="${color}"/></linearGradient></defs>`
+    + `<path d="${arcPath(50, 50, 40, a0, a0 + Math.PI * 1.5)}" stroke="rgba(255,255,255,.1)" stroke-width="8" fill="none" stroke-linecap="round"/>`
+    + `<path d="${arcPath(50, 50, 40, a0, a1)}" stroke="url(#${id})" stroke-width="8" fill="none" stroke-linecap="round" style="filter:drop-shadow(0 0 3px ${color})"/>`
+    + `<text x="50" y="54" text-anchor="middle" fill="#eef2f6" font-size="${String(big).length > 4 ? 17 : 21}" font-weight="500">${big}</text>`
+    + `<text x="50" y="70" text-anchor="middle" fill="#8b98aa" font-size="10">${small}</text>`
+    + (label ? `<text x="50" y="95" text-anchor="middle" fill="#8b98aa" font-size="10">${label}</text>` : '') + '</svg>';
+}
+function line(pts, w, h, pad = 4) {
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const X = (x) => pad + (x - x0) / (x1 - x0 || 1) * (w - 2 * pad), Y = (y) => h - pad - (y - y0) / (y1 - y0 || 1) * (h - 2 * pad);
+  let d = `M${X(pts[0][0]).toFixed(1)},${Y(pts[0][1]).toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const ax = X(pts[i - 1][0]), ay = Y(pts[i - 1][1]), bx = X(pts[i][0]), by = Y(pts[i][1]), mx = (ax + bx) / 2;
+    d += ` C${mx.toFixed(1)},${ay.toFixed(1)} ${mx.toFixed(1)},${by.toFixed(1)} ${bx.toFixed(1)},${by.toFixed(1)}`;
+  }
+  return { d, X, Y };
+}
+
+function clock() {
+  const d = new Date(), t = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).split(' ');
+  $('clock').innerHTML = `${t[0]}<small>${t[1] || ''}</small>`;
+  $('date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+/* ---------- header ---------- */
+function renderWeather(d) {
+  const c = d.current, dd = d.daily;
+  $('wxi').innerHTML = ICONS[wxIcon(c.weather_code, c.is_day)];
+  $('wxt').textContent = Math.round(c.temperature_2m) + '°';
+  $('wxd').textContent = `${WMO(c.weather_code)} · H ${Math.round(dd.temperature_2m_max[0])}° L ${Math.round(dd.temperature_2m_min[0])}° · feels ${Math.round(c.apparent_temperature)}°`;
+  // the next three days: icon, high / low, chance of rain
+  const days = (dd.time || []).slice(1, 4);
+  $('days').innerHTML = days.map((t, k) => { const i = k + 1, p = dd.precipitation_probability_max ? dd.precipitation_probability_max[i] : null;
+    const name = new Date(t + 'T12:00').toLocaleDateString('en-US', { weekday: 'short' });
+    return `<div class="day"><div class="ic2">${ICONS[wxIcon(dd.weather_code[i], 1)]}</div><b>${name}</b>`
+      + `<div class="t">${Math.round(dd.temperature_2m_max[i])}°<i>${Math.round(dd.temperature_2m_min[i])}°</i>${p >= 20 ? `<u>💧${p}%</u>` : ''}</div></div>`; }).join('');
+}
+
+function renderHeader() {
+  const p = val('person.matt'), home = p === 'home';
+  $('who').classList.toggle('home', home);
+  $('whoState').textContent = p == null ? '—' : home ? 'Home' : p === 'not_home' ? 'Away' : cap(p);
+  const rise = Date.parse(val('sensor.sun_next_rising')), set = Date.parse(val('sensor.sun_next_setting'));
+  $('whoSub').textContent = isNaN(rise) ? '' : `Sunrise ${fmtT(rise)} · Sunset ${fmtT(set)}`;
+  if (!isNaN(rise) && !isNaN(set)) {
+    const now = Date.now(), r = rise > set ? rise - 86400000 : rise, f = Math.max(0, Math.min(1, (now - r) / (set - r))), up = now >= r && now <= set;
+    const x = 20 + 160 * f, y = 52 - Math.sin(Math.PI * f) * 40;
+    $('sunarc').innerHTML = `<path d="M20,52 Q100,-28 180,52" stroke="rgba(255,255,255,.2)" stroke-width="2" fill="none" stroke-dasharray="3 4"/>`
+      + `<line x1="8" y1="52" x2="192" y2="52" stroke="rgba(255,255,255,.15)"/>`
+      + (up ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="#ffd36b" style="filter:drop-shadow(0 0 5px #ffb35c)"/>` : `<path d="M100,40 a9,9 0 1 0 8,13 a7,7 0 0 1 -8,-13z" fill="#c9d3e3"/>`);
+  }
+  const r24 = num('sensor.rain_el_segundo_24h', 2), near = parseInt(val('sensor.lax_aircraft_tracked'));
+  const b = [['LAX today', lax && lax.today ? lax.today.total : null], ['Aircraft nearby', isNaN(near) ? null : near],
+    ['Rain 24h', r24 ? r24 + '"' : null]];
+  $('badges').innerHTML = b.filter((x) => x[1] != null).map(([k, v]) => `<div class="badge"><span>${k}</span>${esc(v)}</div>`).join('');
+}
+
+/* ---------- LAX ---------- */
+const LAX0 = [33.9425, -118.408];
+const CX = 182, CY = 150, proj = (lat, lon) => [CX + (lon - LAX0[1]) * 1840, CY - (lat - LAX0[0]) * 2210];   // ~17 px per km, west is left
+const RWY = { '25R': [[33.939881, -118.379794], [33.935556, -118.422089]], '25L': [[33.937371, -118.382700], [33.933659, -118.419074]],
+  '24R': [[33.952112, -118.401954], [33.949119, -118.431187]], '24L': [[33.950470, -118.399063], [33.946820, -118.434693]] };
+const COAST = [[34.02, -118.5], [33.99, -118.475], [33.975, -118.457], [33.96, -118.448], [33.945, -118.443], [33.93, -118.437], [33.915, -118.427], [33.9, -118.419], [33.87, -118.41], [33.85, -118.402]];
+let trail = {}, focus = null;   // focus: the departure the banner follows (the plane highlighted on the radar)
+const put = (id, html) => { const e = $(id); if (e._h !== html) { e._h = html; e.innerHTML = html; } };
+function renderLax() {
+  if (!lax) return;
+  const now = Date.now(), t = lax.today || {}, by = t.byRunway || {};
+  const live = (lax.live || []).filter((m) => m.kind === 'takeoff' && /^25/.test(m.runway));
+  const recent = (lax.recent || []).filter((m) => m.kind === 'takeoff' && /^25/.test(m.runway));
+  const south = live.concat(recent.filter((x) => !live.find((y) => y.hex === x.hex)));
+  const flow = lax.flow;
+  $('flow').textContent = flow === 'east' ? 'East flow · over the city' : flow === 'west' ? 'West flow · out over the ocean' : '—';
+  $('flow').className = 'flow' + (flow === 'east' ? ' east' : '');
+
+  // live (or last) departure with gauges
+  // The banner follows the plane on the radar: the newest live departure that has a position (else the newest live
+  // one). When it leaves the live list it stays as the last departure, since lax-runways' recent list lags a few
+  // minutes, until a newer departure shows up.
+  const byNew = (a, b) => Date.parse(b.start) - Date.parse(a.start);
+  const onMap = live.filter((x) => (x.last || {}).lat != null).sort(byNew), pick = onMap[0] || live.slice().sort(byNew)[0];
+  if (pick) focus = pick;
+  else if (focus) {
+    focus = recent.find((x) => x.hex === focus.hex && x.start === focus.start) || focus;
+    if ((recent[0] && Date.parse(recent[0].start) > Date.parse(focus.start)) || now - Date.parse(focus.start) > 30 * 60000) focus = null;
+  }
+  const m = focus || recent[0], el = $('live');
+  if (m) {
+    const l = m.last || {}, o = (m.route || {}).other, isLive = !!pick;
+    el.className = 'live' + (isLive ? '' : ' idle');
+    put('live', `${logo(m)}<div class="id"><div class="tag">${isLive ? 'TAKING OFF NOW' : 'LAST DEPARTURE · ' + ago(m.start).toUpperCase()} · RWY ${esc(m.runway)}${m.heavy ? ' · HEAVY' : ''}${live.length > 1 ? ` · +${live.length - 1}` : ''}</div>`
+      + `<b>${esc(flight(m))}</b><span>${esc((m.airline || {}).name || (m.aircraft || {}).registered_owner || 'Private / unlisted')}</span></div>`
+      + `<div class="rt">${o ? `to <b>${esc(o.municipality || o.name)}</b> (${esc(o.iata_code || o.icao_code)})` : '<span>route unknown</span>'}`
+      + `<span>${esc([m.typeName || m.type, m.reg, m.miles ? m.miles.toLocaleString() + ' mi' : '', o && o.country_iso_name && o.country_iso_name !== 'US' ? o.country_name : '', m.seenBefore ? `seen ${m.seenBefore}× before` : ''].filter(Boolean).join(' · '))}</span></div>`
+      + `<div class="gauges">${gauge((l.alt || 0) / 6000, '#ffa63d', l.alt != null ? (l.alt >= 1000 ? (l.alt / 1000).toFixed(1) + 'k' : l.alt) : '–', 'feet', '')}`
+      + `${gauge((l.gs || 0) / 300, '#6fb3ff', l.gs ? Math.round(l.gs * 1.15078) : '–', 'mph', '')}`
+      + `${gauge(Math.abs(l.rate || 0) / 4000, '#5fd68f', l.rate ? (Math.abs(l.rate) / 1000).toFixed(1) + 'k' : '–', 'ft/min', '')}</div>`);
+  } else { el.className = 'live idle'; put('live', '<div class="muted" style="font-size:2vh;grid-column:1/-1">No south-runway departures right now</div>'); }
+
+  // climb-out radar
+  const cp = COAST.map(([a, b]) => proj(a, b)), cpath = cp.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' L');
+  let svg = `<defs><radialGradient id="sweep" cx="0" cy="0" r="1"><stop offset="0" stop-color="#5fd68f" stop-opacity=".22"/><stop offset="1" stop-color="#5fd68f" stop-opacity="0"/></radialGradient>`
+    + `<filter id="gl"><feGaussianBlur stdDeviation="2.4"/></filter></defs>`
+    + `<path d="M${cpath} L-60,300 L-60,-60 Z" fill="rgba(40,95,150,.33)"/>`
+    + `<path d="M${cpath}" stroke="rgba(130,190,240,.55)" stroke-width="1.3" fill="none"/>`
+    + `<text x="40" y="300" fill="rgba(140,190,235,.5)" font-size="11" letter-spacing="3">PACIFIC</text>`
+    + `<text x="215" y="60" fill="rgba(255,255,255,.22)" font-size="9" letter-spacing="2">EL SEGUNDO</text>`;
+  for (const k of [1, 2, 3, 4]) svg += `<circle cx="${CX}" cy="${CY}" r="${k * 85}" fill="none" stroke="rgba(255,255,255,.06)"/>`;
+  for (const [n, [a, b]] of Object.entries(RWY)) {
+    const [x0, y0] = proj(...a), [x1, y1] = proj(...b), s = /^25/.test(n);
+    svg += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${s ? 'rgba(255,255,255,.8)' : 'rgba(255,255,255,.22)'}" stroke-width="${s ? 3.4 : 2.4}" stroke-linecap="round"/>`
+      + (s ? `<text x="${(x0 + 6).toFixed(1)}" y="${(y0 + (n === '25R' ? -5 : 12)).toFixed(1)}" fill="#c3ccd8" font-size="9.5" font-weight="500">${n}</text>` : '');
+  }
+  recent.slice(0, 16).forEach((x, i) => { const l = x.last || {}; if (l.lat == null) return;
+    const [px, py] = proj(l.lat, l.lon), [sx, sy] = proj(...RWY[x.runway === '25L' ? '25L' : '25R'][1]);
+    svg += `<line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="rgba(255,166,61,${(.32 - i * .015).toFixed(3)})" stroke-width="1.1"/>`
+      + `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="1.8" fill="rgba(255,190,110,.6)"/>`; });
+  svg += `<g transform="translate(${CX},${CY})"><path d="M0,0 L380,0 A380,380 0 0 0 329,-190 Z" fill="url(#sweep)"><animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="6s" repeatCount="indefinite"/></path></g>`;
+  live.forEach((x) => { const l = x.last || {}; if (l.lat == null) return; const p = proj(l.lat, l.lon);
+    const tr = (trail[x.hex] = (trail[x.hex] || []).concat([p]).slice(-14));
+    if (tr.length > 1) svg += `<polyline points="${tr.map((q) => q.map((v) => v.toFixed(1)).join(',')).join(' ')}" stroke="#ffa63d" stroke-width="2.2" fill="none" opacity=".75"/>`;
+    const f = x === pick;   // the banner's plane gets the bright pulse and a ring; any others a quieter glow
+    svg += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="9" fill="#ffa63d" opacity="${f ? .55 : .25}" filter="url(#gl)"><animate attributeName="r" values="${f ? '6;15;6' : '5;9;5'}" dur="1.6s" repeatCount="indefinite"/></circle>`
+      + (f ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="13" fill="none" stroke="#ffd39a" stroke-width="1.2" opacity=".8"/>` : '')
+      + `<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)}) rotate(${((l.track || 250)).toFixed(0)})"><path d="M0,-8 L1.6,-2 L8,1.5 L8,3 L1.6,1.6 L1.2,6 L3.4,7.6 L3.4,8.6 L0,7.8 L-3.4,8.6 L-3.4,7.6 L-1.2,6 L-1.6,1.6 L-8,3 L-8,1.5 L-1.6,-2 Z" fill="#fff"/></g>`
+      + `<text x="${(p[0] + 11).toFixed(1)}" y="${(p[1] - 8).toFixed(1)}" fill="#ffd39a" font-size="10.5" font-weight="600">${esc(flight(x))}</text>`
+      + `<text x="${(p[0] + 11).toFixed(1)}" y="${(p[1] + 4).toFixed(1)}" fill="#c3ccd8" font-size="9">${l.alt != null ? Number(l.alt).toLocaleString() + ' ft' : ''}${l.gs ? ' · ' + Math.round(l.gs * 1.15078) + ' mph' : ''}</text>`; });
+  for (const h of Object.keys(trail)) if (!live.find((x) => x.hex === h)) delete trail[h];
+  $('radar').innerHTML = svg;
+
+  // today's ring by airline
+  const al = (t.byAirline || []).slice(0, 6), rest = (t.total || 0) - al.reduce((s, [, c]) => s + c, 0);
+  const segs = al.concat(rest > 0 ? [['Everyone else', rest]] : []), tot = segs.reduce((s, [, c]) => s + c, 0) || 1;
+  let a = -Math.PI / 2, ring = `<circle cx="60" cy="60" r="48" stroke="rgba(255,255,255,.06)" stroke-width="12" fill="none"/>`;
+  segs.forEach(([, c], i) => { const a1 = a + Math.PI * 2 * c / tot;
+    ring += `<path d="${arcPath(60, 60, 48, a + .02, Math.max(a + .03, a1 - .02))}" stroke="${PAL[i % PAL.length]}" stroke-width="12" fill="none"/>`; a = a1; });
+  const takeoffs = (by['25L takeoff'] || 0) + (by['25R takeoff'] || 0);
+  $('ring').innerHTML = ring + `<text x="60" y="60" text-anchor="middle" fill="#eef2f6" font-size="25" font-weight="500">${takeoffs || t.total || 0}</text>`
+    + `<text x="60" y="76" text-anchor="middle" fill="#8b98aa" font-size="9.5">takeoffs today</text>`;
+  put('legend', segs.map(([n, c], i) => `<div><i style="background:${PAL[i % PAL.length]}"></i>${esc(short(n))}<b>${c}</b></div>`).join(''));
+
+  const ga = lax.goAroundStats || {}, typ = ga.typical || {};
+  const hour = south.filter((x) => now - Date.parse(x.start) < 3600000);
+  const intl = hour.filter((x) => { const o = (x.route || {}).other; return o && o.country_iso_name && o.country_iso_name !== 'US'; }).length;
+  const far = hour.slice().sort((p, q) => (q.miles || 0) - (p.miles || 0))[0];
+  put('minis', `<div class="mini"><span>25R / 25L today</span><b>${by['25R takeoff'] || 0}<small>/ ${by['25L takeoff'] || 0}</small></b></div>`
+    + `<div class="mini"><span>Heavies today</span><b>${t.heavies != null ? t.heavies : '–'}</b></div>`
+    + `<div class="mini"><span>Go-arounds today</span><b>${t.goArounds != null ? t.goArounds : '–'}<small>typ ${typ.perDay != null ? typ.perDay.toFixed(1) : '–'}</small></b></div>`
+    + `<div class="mini"><span>Last hour</span><b>${hour.length}<small>takeoffs</small></b></div>`
+    + `<div class="mini"><span>International · hr</span><b>${intl}</b></div>`
+    + `<div class="mini"><span>Farthest · hr</span><b>${far && far.miles ? far.miles.toLocaleString() + '<small>mi</small>' : '–'}</b></div>`);
+
+  const bins = new Array(12).fill(0), t0 = now - 3600000;
+  south.forEach((x) => { const ts = Date.parse(x.start); if (ts >= t0) bins[Math.min(11, Math.floor((ts - t0) / 300000))]++; });
+  const mx = Math.max(3, ...bins);
+  put('bars', bins.map((v, i) => { const h = v / mx * 46; return `<rect x="${i * 20 + 2}" y="${(58 - h).toFixed(1)}" width="16" height="${Math.max(1.5, h).toFixed(1)}" rx="3" fill="${i === 11 ? '#ffa63d' : 'rgba(255,166,61,.5)'}"/>`
+    + (v ? `<text x="${i * 20 + 10}" y="${(55 - h).toFixed(1)}" text-anchor="middle" fill="#ffd39a" font-size="8">${v}</text>` : ''); }).join(''));
+
+  const rec = south.filter((x) => !(m && x.hex === m.hex && x.start === m.start)).slice(0, 10);
+  put('list', rec.slice(0, 9).map((x, i) => { const o = (x.route || {}).other;
+    return `<div class="row" style="animation-delay:${i * 40}ms">${logo(x, 'sm')}<span class="w"><b>${esc(flight(x))}</b> → ${o ? esc(o.municipality || o.name) : '—'}${x.heavy ? '<span class="hv">HEAVY</span>' : ''}`
+      + `<i>${esc([x.typeName || x.type, x.miles ? x.miles.toLocaleString() + ' mi' : '', 'RWY ' + x.runway].filter(Boolean).join(' · '))}</i></span><span class="a">${ago(x.start)}</span></div>`; }).join(''));
+
+  const dc = {};
+  hour.forEach((x) => { const o = (x.route || {}).other; if (o) { const k = o.municipality || o.name; dc[k] = (dc[k] || 0) + 1; } });
+  put('dests', Object.entries(dc).sort((p, q) => q[1] - p[1]).slice(0, 9).map(([k, v]) => `<span class="chip">${esc(k)}<b>${v}</b></span>`).join(''));
+  const daily = (ga.daily || []).slice(-60).map((d, i) => [i, d[1]]);
+  if (daily.length > 2) {
+    const L = line(daily, 300, 40, 3), avg = typ.perDay || 0;
+    $('gaLabel').textContent = `Go-arounds per day · last ${daily.length} days · typical ${avg.toFixed(1)}`;
+    $('gaSpark').innerHTML = `<path d="${L.d}" stroke="#ff6f91" stroke-width="1.6" fill="none"/>`
+      + `<line x1="0" x2="300" y1="${L.Y(avg).toFixed(1)}" y2="${L.Y(avg).toFixed(1)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/>`
+      + `<circle cx="${L.X(daily[daily.length - 1][0]).toFixed(1)}" cy="${L.Y(daily[daily.length - 1][1]).toFixed(1)}" r="3" fill="#ff6f91"/>`;
+  }
+}
+
+/* ---------- right column ---------- */
+function renderRight() {
+  const rooms = [['Living room', 'sensor.living_room_temperature', '#ffa63d', 1.4], ['Office', 'sensor.office_temperature', '#6fb3ff', 0],
+    ['Bedroom', 'sensor.bedroom_temperature', '#b18cff', 0]];
+  const series = (id, off) => (hist[id] || []).map((p) => [p[0], p[1] + off]);
+  $('rings').innerHTML = rooms.map(([room, id, c, off]) => {
+    const r = temps.find((t) => t.room === room); if (!r) return '';
+    const pts = series(id, off), ys = pts.map((p) => p[1]), f = Math.max(0, Math.min(1, (r.temp_f - 55) / 30));
+    const old = pts.filter((p) => p[0] <= Date.now() / 1000 - 3 * 3600).pop(), dt = old ? r.temp_f - old[1] : null;
+    const trend = dt == null ? '' : Math.abs(dt) < .4 ? '<br>steady' : (dt > 0 ? '<br>▲ ' : '<br>▼ ') + Math.abs(dt).toFixed(1) + '° / 3 h';
+    return `<div class="rg">${gauge(f, c, r.temp_f.toFixed(1) + '°', r.humidity != null ? Math.round(r.humidity) + '% humidity' : '', '')}<b style="color:${c}">${esc(room)}</b>`
+      + `<span>${ys.length ? `24 h ${Math.min(...ys).toFixed(0)}–${Math.max(...ys).toFixed(0)}°` : ''}${trend}</span></div>`;
+  }).join('');
+  const box = $('hist'), W = Math.max(200, box.clientWidth), H = Math.max(100, box.clientHeight), all = rooms.flatMap(([, id, , off]) => series(id, off));
+  if (all.length > 4) {
+    const ys = all.map((p) => p[1]), y0 = Math.floor(Math.min(...ys)) - 1, y1 = Math.ceil(Math.max(...ys)) + 1, x1 = Date.now() / 1000, x0 = x1 - 86400;
+    const v = innerHeight / 100, fs = (1.75 * v).toFixed(1), L = 4.6 * v, B = 3.6 * v, X = (x) => L + (x - x0) / (x1 - x0) * (W - L - 8), Y = (y) => 10 + (y1 - y) / (y1 - y0 || 1) * (H - B - 10);
+    let out = '';
+    const step = y1 - y0 > 12 ? 4 : 2;
+    for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step)
+      out += `<line x1="${L}" x2="${W - 8}" y1="${Y(y).toFixed(1)}" y2="${Y(y).toFixed(1)}" stroke="rgba(255,255,255,.07)"/><text x="${(L - .8 * v).toFixed(1)}" y="${(Y(y) + .6 * v).toFixed(1)}" text-anchor="end" fill="#8b98aa" font-size="${fs}">${y}°</text>`;
+    const h0 = new Date(x0 * 1000); h0.setMinutes(0, 0, 0);
+    for (let t = h0.getTime() / 1000 + 3600; t < x1; t += 3600) {
+      const d = new Date(t * 1000); if (d.getHours() % 6) continue;
+      out += `<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="10" y2="${H - B}" stroke="rgba(255,255,255,.07)"/><text x="${X(t).toFixed(1)}" y="${(H - .7 * v).toFixed(1)}" text-anchor="middle" fill="#8b98aa" font-size="${fs}">${hr(t * 1000)}</text>`;
+    }
+    for (const [, id, c, off] of rooms) {
+      const pts = series(id, off).filter((p) => p[0] >= x0); if (pts.length < 2) continue;
+      const d = pts.map((p, k) => (k ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ');
+      out += `<path d="${d}" stroke="${c}" stroke-width="${(.3 * v).toFixed(1)}" fill="none" stroke-linejoin="round" style="filter:drop-shadow(0 0 3px ${c})"/>`
+        + `<circle cx="${X(pts[pts.length - 1][0]).toFixed(1)}" cy="${Y(pts[pts.length - 1][1]).toFixed(1)}" r="${(.5 * v).toFixed(1)}" fill="${c}"/>`;
+    }
+    box.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    box.innerHTML = out;
+  }
+  const pr = num('sensor.office_pressure', 2); $('pressure').textContent = pr ? `${pr} inHg` : '';
+}
+
+window.onNative = (kind, d) => {
+  if (kind === 'ha' && d) { S = d; renderHeader(); renderRight(); renderLax(); }
+  if (kind === 'temps' && d) { temps = d; renderRight(); }
+  if (kind === 'history' && d) { hist = d; renderRight(); }
+  if (kind === 'laxraw' && d) { lax = d; renderLax(); renderHeader(); }
+  if (kind === 'weather' && d && d.current) { Sky.weather(d); renderWeather(d); }
+};
+clock(); setInterval(clock, 1000);
+Sky.start($('sky'));
+const every = (fn, ms) => { fn(); setInterval(fn, ms); };
+every(() => Native.ha(JSON.stringify(IDS)), 30000);
+every(() => Native.load('laxraw'), 6000);
+every(() => Native.load('temps'), 60000);
+every(() => Native.load('history'), 10 * 60000);
+every(() => Native.load('weather'), 15 * 60000);
+setInterval(renderHeader, 60000);
+let k = 0;
+setInterval(() => { k++; $('wrap').style.transform = `translate(${Math.round(Math.sin(k) * 10)}px, ${Math.round(Math.cos(k * 1.3) * 7)}px)`; }, 60000);
+</script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+{
+  "hue_host": "192.168.x.x",
+  "hue_key": "<Hue bridge application key>",
+  "lat": 34.0,
+  "lon": -118.4,
+  "rooms": [
+    "Living room",
+    "Office",
+    "Bedroom"
+  ],
+  "desk_url": "http://192.168.4.34:8768",
+  "port": 8771,
+  "home_key": 313,
+  "layout": "home",
+  "background": "sky",
+  "sensors": [
+    "192.168.4.34",
+    "ha:living_room=+1.4",
+    "192.168.4.98"
+  ],
+  "ha_url": "http://192.168.4.98:8123",
+  "ha_token": "<Home Assistant long-lived token>",
+  "calendars": [
+    {
+      "name": "Work",
+      "url": "<private .ics link>"
+    }
+  ],
+  "quote_url": "http://192.168.4.34:8767",
+  "lax_url": "http://192.168.4.98:8771",
+  "plugs": [
+    {
+      "name": "Christmas tree",
+      "entity": "switch.christmas_tree_socket"
+    }
+  ],
+  "sleep_timer": "timer.house_sleep"
+}
