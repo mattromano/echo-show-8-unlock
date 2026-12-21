@@ -107,6 +107,9 @@ class SenseHatReader:
         if raw == 0:  # first read after init is often 0
             time.sleep(0.5)
             raw = self.s.get_temperature_from_pressure()
+        if raw == 0 and self.s.get_pressure() == 0:
+            # 2026-12-13: a hung I2C bus makes the LPS25H read 0 C / 0 hPa; the CPU correction then gave 28-106 F
+            raise RuntimeError("Sense HAT pressure chip reads 0 (I2C bus hung? power-cycle the Pi)")
         cpu = cpu_temp()
         out = {
             'raw_c': round(raw, 2),
@@ -183,12 +186,17 @@ class DhtReader:
         raise RuntimeError('DHT22 read failed')
 
 
-if SENSOR == 'sensehat':
-    READER = SenseHatReader()
-elif SENSOR in ('dht22-iio', 'iio'):
-    READER = IioDhtReader()
-else:
-    READER = DhtReader()
+RETRY_INIT = 300  # seconds between looking for a sensor that isn't there
+
+
+def open_reader():
+    if SENSOR == 'sensehat':
+        return SenseHatReader()
+    if SENSOR in ('dht22-iio', 'iio'):
+        return IioDhtReader()
+    return DhtReader()
+
+
 history = []
 latest = {'room': ROOM, 'sensor': SENSOR, 'ok': False, 'error': 'warming up'}
 lock = threading.Lock()
@@ -196,9 +204,20 @@ lock = threading.Lock()
 
 def sampler():
     global latest
+    reader = None
     while True:
+        # No sensor (e.g. the Office Pi's Sense HAT, gone since 2026-12-14): keep serving /health and "ok": false, and
+        # look again every few minutes. Exiting instead made systemd restart this ~58,000 times in a week.
+        if reader is None:
+            try:
+                reader = open_reader()
+            except Exception as e:
+                with lock:
+                    latest = dict(latest, ok=False, error='no sensor: %s' % e)
+                time.sleep(RETRY_INIT)
+                continue
         try:
-            r = READER.read()
+            r = reader.read()
             history.append(r['temp_c'])
             del history[:-WINDOW]
             t = statistics.median(history)
@@ -212,7 +231,8 @@ def sampler():
                 latest = snap
         except Exception as e:  # keep serving the last good value
             with lock:
-                latest = dict(latest, ok=bool(history), error=str(e))
+                # stale for over 10 min -> unavailable in HA instead of a frozen value
+                latest = dict(latest, ok=bool(history) and time.time() - latest.get("updated", 0) < 600, error=str(e))
         time.sleep(SAMPLE_EVERY)
 
 
