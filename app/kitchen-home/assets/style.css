@@ -416,8 +416,8 @@ body.compact #rain-sheet { padding: 8px 12px 6px; gap: 6px; }
 body.compact #rain-sheet .sheet-head h2 { font-size: 18px; }
 
 /* ---- LAX south-runway card (plane.js) ----
- * Placed by laxPlace() over the clock / date / quote area (above the calendar card), so it never covers
- * the room temperatures. z-index 45: above the screensaver (40), below the timer ring (50). */
+ * Placed by laxPlace() over the weather card, but never over the room temperatures.
+ * z-index 45: above the screensaver (40), below the timer ring (50). */
 .lax-card {
   position: fixed; z-index: 45; display: flex; flex-direction: column; justify-content: center; gap: 7px;
   padding: 13px 18px 13px 20px; border-radius: 18px; overflow: hidden; cursor: pointer;
