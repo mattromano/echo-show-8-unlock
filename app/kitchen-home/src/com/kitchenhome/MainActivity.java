@@ -61,11 +61,13 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 deliverTimer(getIntent());
-                deliverQuake(getIntent());
+                deliverCard(getIntent(), "quakeAlert", "onQuakeAlert");
+                deliverCard(getIntent(), "rainAlert", "onRainAlert");
             }
         });
         web.loadUrl("file:///android_asset/index.html");
         QuakeWatcher.start(this);
+        RainWatcher.start(this);
         NoiseLogger.start(this);
         // Room loudness only (never the audio itself): see NoiseLogger.
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -73,23 +75,26 @@ public class MainActivity extends Activity {
     }
 
     /** Called from QuakeWatcher's thread. A new alert comes to the front; an update only refreshes the card. */
-    void raiseQuake(final String json, final boolean bringToFront) {
+    void raiseQuake(String json, boolean bringToFront) { raiseCard("quakeAlert", "onQuakeAlert", json, bringToFront); }
+
+    /** Same for any alert card: extra = the intent extra that carries it, fn = the page's window function. */
+    void raiseCard(final String extra, final String fn, final String json, final boolean bringToFront) {
         if (bringToFront && !resumed) {
-            startActivity(new Intent(this, MainActivity.class).putExtra("quakeAlert", json)
+            startActivity(new Intent(this, MainActivity.class).putExtra(extra, json)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
             return;
         }
         runOnUiThread(() -> {
-            if (web != null) web.evaluateJavascript("window.onQuakeAlert && window.onQuakeAlert(" + json + ")", null);
+            if (web != null) web.evaluateJavascript("window." + fn + " && window." + fn + "(" + json + ")", null);
         });
     }
 
-    /** If this launch came from a quake alert, hand it to the page. */
-    private void deliverQuake(Intent intent) {
-        if (web == null || intent == null || !intent.hasExtra("quakeAlert")) return;
-        String json = intent.getStringExtra("quakeAlert");
-        intent.removeExtra("quakeAlert");
-        web.evaluateJavascript("window.onQuakeAlert && window.onQuakeAlert(" + json + ")", null);
+    /** If this launch came from a quake or rain alert, hand it to the page. */
+    private void deliverCard(Intent intent, String extra, String fn) {
+        if (web == null || intent == null || !intent.hasExtra(extra)) return;
+        String json = intent.getStringExtra(extra);
+        intent.removeExtra(extra);
+        web.evaluateJavascript("window." + fn + " && window." + fn + "(" + json + ")", null);
     }
 
     /** If this launch came from a finished kitchen timer, tell the page to ring. */
@@ -134,7 +139,8 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (intent.hasExtra("timerDone")) { deliverTimer(intent); return; }
-        if (intent.hasExtra("quakeAlert")) { deliverQuake(intent); return; }
+        if (intent.hasExtra("quakeAlert")) { deliverCard(intent, "quakeAlert", "onQuakeAlert"); return; }
+        if (intent.hasExtra("rainAlert")) { deliverCard(intent, "rainAlert", "onRainAlert"); return; }
         // Pressing Home while already home: close any open panel.
         if (web != null) web.evaluateJavascript("window.onHomePressed && window.onHomePressed()", null);
     }
@@ -183,6 +189,10 @@ public class MainActivity extends Activity {
         /** The quake card was closed: never show this alert again. */
         @JavascriptInterface
         public void dismissQuake(String id) { QuakeWatcher.dismiss(MainActivity.this, id); }
+
+        /** The heavy-rain card was closed (or closed itself). */
+        @JavascriptInterface
+        public void dismissRain(String id) { RainWatcher.dismiss(MainActivity.this, id); }
 
         /** file:// URLs of photos in /sdcard/Pictures/KitchenHome (for the background slideshow). */
         @JavascriptInterface

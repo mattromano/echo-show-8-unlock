@@ -43,6 +43,16 @@ alarm) and calls `window.onQuakeAlert(alert)` in `assets/quake.js`.
   `curl -X POST http://192.168.4.34:8768/alert/clear` removes it from the Pi.
 - Layout: big four-figure row on the Show 8; `body.compact` shrinks it for the Show 5 (960x480).
 
+## Heavy-rain alert (0.12.0)
+
+A blue full-screen card when rain-views on the 8gigapi (`rain-views/heavy.py` in the home-assistant-config repo) sees
+0.10 in within 15 minutes at the station near home. `RainWatcher.java` long-polls `http://192.168.4.98:8770/alert`,
+brings Kitchen Home forward and calls `window.onRainAlert(alert)` in `assets/rainalert.js`.
+- **Shows** the last 15 minutes' rain and the current rate, updated every minute, with a button for the rain report.
+- **Closes itself after 5 minutes.** Two soft tones when it appears, silent from 10 PM to 7 AM.
+- **Test it:** `curl -X POST http://192.168.4.98:8770/alert/test` (add `?phone=1` for the phone too);
+  `/alert/clear` removes it.
+
 ## Calendar card
 
 ![Calendar card preview (sample data)](../../docs/img/kitchen-home-calendar-preview.jpg)

@@ -157,6 +157,13 @@ select { background: var(--bg-2); color: var(--text); border: 1px solid var(--li
 .quake-trace { flex: 1; min-height: 60px; width: 100%; }
 .quake-bottom { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 .quake-extra { font-size: 18px; color: var(--muted); }
+/* heavy-rain alert (rainalert.js): the quake card's layout in blue, under a quake */
+.rainalert { z-index: 59; }
+.rainalert .quake-inner { border-color: #56B4E9; animation: none; justify-content: space-between; }
+.rainalert .qs b { font-size: 84px; }
+.rainalert .qs span { font-size: 22px; }
+.rainalert-btns { display: flex; gap: 12px; }
+body.compact .rainalert .qs b { font-size: 60px; }
 body.compact .quake-inner { padding: 14px 20px 12px; gap: 10px; border-width: 7px; }
 body.compact .quake-head { font-size: 40px; }
 body.compact .quake-sub { font-size: 17px; margin-top: 6px; }
