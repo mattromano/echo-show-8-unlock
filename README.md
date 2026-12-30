@@ -318,7 +318,8 @@ Galaxy S7 edge (Android 8).
   runways, the coast, live planes with trails and where recent departures were last seen; today's takeoffs as a ring
   split by airline; 25R/25L, heavies, go-arounds against typical, the last hour's takeoffs, international flights
   and longest trip; takeoffs per 5 minutes over the last hour; the latest departures; the hour's top destinations;
-  and go-arounds per day over the last 60 days. Right: climate, a big gauge per room (humidity, 24-hour range, 3-hour
+  and go-arounds per day over the last 60 days. In east flow the same panel shows 7L/7R landings instead (final
+  approach radar, origins), and both when planes land and take off over the ocean. Right: climate, a big gauge per room (humidity, 24-hour range, 3-hour
   trend) over 24 hours of history from Home Assistant. `Native.ha(ids)` reads Home Assistant on the Java side and passes
   only states, units and a short list of safe attributes to the page (no GPS from `person.*`, no token).
 - **Super min** (Home panel, Living room row): one lamp at 1% and the rest of the room off (config
