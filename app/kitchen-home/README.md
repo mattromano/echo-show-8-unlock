@@ -53,6 +53,11 @@ brings Kitchen Home forward and calls `window.onRainAlert(alert)` in `assets/rai
 - **Test it:** `curl -X POST http://192.168.4.98:8770/alert/test` (add `?phone=1` for the phone too);
   `/alert/clear` removes it.
 
+## Live rain rate (0.13.0)
+
+A blue pill beside the date shows the rain rate (in/h) while it rains near home, from rain-views' `:8770/now.json`, checked every
+30 s (`rainLive` in `assets/rain.js`). It sits there because flight cards cover the weather card. Tap it for the rain report.
+
 ## Calendar card
 
 ![Calendar card preview (sample data)](../../docs/img/kitchen-home-calendar-preview.jpg)

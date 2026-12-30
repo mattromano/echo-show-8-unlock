@@ -33,6 +33,7 @@
   @keyframes ripple { 0% { transform: scale(.2); opacity: .9; } 100% { transform: scale(1.4); opacity: 0; } }
   .now .big { font-size: 6.4vh; font-weight: 600; line-height: 1; letter-spacing: -.01em; }
   .now .det { font-size: 2.3vh; color: #cfe6ff; margin-top: .6vh; }
+  .now .det b { font-size: 3.4vh; font-weight: 600; color: #fff; }
   .meter { display: flex; gap: .4vw; margin-top: 1vh; }
   .meter b { width: 3.4vw; height: 1vh; border-radius: 1vh; background: rgba(255,255,255,.12); }
   .meter b.on { background: linear-gradient(90deg, #5fb4ff, #2f7bff); box-shadow: 0 0 1vh rgba(95,180,255,.8); }
@@ -112,7 +113,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + 
 const fmtT = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const hr = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric' }).replace(' ', '').toLowerCase();
 const inch = (v, d = 2) => v == null ? '–' : Number(v).toFixed(d);
-let R = null, W = null;
+let R = null, W = null, LIVE = null;
 
 function clock() {
   const d = new Date();
@@ -185,12 +186,13 @@ function overlay() {
 /* ---------- numbers and charts ---------- */
 function render() {
   if (!R) return;
-  const n = R.now || {}, rate15 = (n['15m'] || 0) * 4, rateTxt = rate15 ? rate15.toFixed(2) + ' in/h' : '';
-  const level = rate15 >= .3 ? 3 : rate15 >= .1 ? 2 : rate15 > 0 ? 1 : (W && W.current && W.current.precipitation > 0 ? 1 : 0);
+  const live = LIVE && !LIVE.stale && Date.now() / 1000 - LIVE.time < 900 ? LIVE : null;   // the station's 1-minute feed
+  const n = Object.assign({}, R.now, live ? { '15m': live.in_15min } : {}), rate15 = live ? live.rate : (n['15m'] || 0) * 4, rateTxt = rate15 ? `<b>${rate15.toFixed(2)} in/h</b> right now` : '';
+  const level = rate15 >= .3 ? 3 : rate15 >= .1 ? 2 : rate15 > 0 || (live && live.raining) ? 1 : (W && W.current && W.current.precipitation > 0 ? 1 : 0);
   $('state').textContent = ['Rain nearby', 'Light rain', 'Moderate rain', 'Heavy rain'][level];
   const last = R.lastTip ? Date.parse(R.lastTip) : null;
   const day = last && new Date(last).toDateString() !== new Date().toDateString() ? new Date(last).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' : '';
-  $('det').textContent = [rateTxt, last ? `last 0.01" ${day ? day : 'at '}${fmtT(last)}` : ''].filter(Boolean).join(' · ');
+  $('det').innerHTML = [rateTxt, last ? `last 0.01" ${day ? day : 'at '}${fmtT(last)}` : ''].filter(Boolean).join(' · ');
   $('meter').innerHTML = [1, 2, 3].map((k) => `<b class="${k <= level ? 'on' : ''}"></b>`).join('');
   const wins = [['15 min', n['15m']], ['1 hour', n['1h']], ['3 hours', n['3h']], ['24 hours', n['24h']], ['Season', n.season]];
   $('wins').innerHTML = wins.map(([k, v], i) => `<div class="win${i < 2 && v > 0 ? ' hot' : ''}"><span>${k}</span><b>${inch(v)}</b><small>in</small></div>`).join('');
@@ -283,6 +285,14 @@ clock(); setInterval(clock, 1000);
 Sky.start($('sky'));
 const every = (fn, ms) => { fn(); setInterval(fn, ms); };
 every(() => Native.load('rain'), 60000);
+// live rate: rain-views' now.json, over the LAN on the TV and from HA's own www/ in the Home Assistant copy
+every(async () => {
+  try {
+    const r = await fetch((location.protocol === 'file:' ? 'http://192.168.4.98:8770' : '/local/rain') + '/now.json?t=' + Date.now(), { cache: 'no-store' });
+    LIVE = r.ok ? await r.json() : null;
+  } catch (e) { LIVE = null; }                  // then the 15-minute rate from data.json, as before
+  render();
+}, 30000);
 every(() => Native.load('weather'), 5 * 60000);
 setInterval(() => { if (view && Date.now() - mapsAt > 9 * 60000) loadFrames(); }, 60000);
 let k = 0;

@@ -53,6 +53,17 @@ $('#rain-tabs').addEventListener('click', (e) => {
 });
 $('#rain-sheet').addEventListener('click', (e) => { if (e.target.closest('[data-close]')) rainClose(); });
 
+/* Live rate from rain-views' now.json (the station's 1-minute feed): a pill beside the date while it rains; tap for the report. */
+async function rainLive() {
+  let n = null;
+  try { n = await fetchJson(RAIN.base + 'now.json?t=' + Date.now(), {}, 5000); } catch (e) { /* Pi unreachable: hide it */ }
+  const on = !!n && n.raining && !n.stale && Date.now() / 1000 - n.time < 900;
+  $('#rain-now').classList.toggle('hidden', !on);
+  if (on) $('#rain-now b').textContent = n.rate.toFixed(2) + ' in/h';
+}
+$('#rain-now').addEventListener('click', (e) => { e.stopPropagation(); rainOpen('report'); });
+rainLive(); setInterval(rainLive, 30000);
+
 const rainPrevBack = window.onBackPressed;
 window.onBackPressed = () => { rainClose(); if (rainPrevBack) rainPrevBack(); };
 const rainPrevHome = window.onHomePressed;
