@@ -308,6 +308,27 @@
   </div>
 </div>
 
+<!-- Heavy-rain alert (rainalert.js): full screen, closes itself after 5 min -->
+<div id="rainalert" class="quake rainalert hidden">
+  <div class="quake-inner">
+    <div class="quake-top">
+      <div>
+        <div id="rainalert-head" class="quake-head">Heavy rain</div>
+        <div class="quake-sub">Coming down hard near home</div>
+      </div>
+      <div id="rainalert-when" class="quake-when"></div>
+    </div>
+    <div id="rainalert-stats" class="quake-stats"></div>
+    <div class="quake-bottom">
+      <div id="rainalert-extra" class="quake-extra"></div>
+      <div class="rainalert-btns">
+        <button id="rainalert-report" class="pill big">Rain report</button>
+        <button id="rainalert-close" class="pill primary big">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Idle screensaver -->
 <div id="saver" class="saver hidden">
   <div class="bg-layer"></div><div class="bg-layer"></div>
@@ -331,5 +352,6 @@
 <script src="rain.js"></script>
 <script src="plane.js"></script>
 <script src="quake.js"></script>
+<script src="rainalert.js"></script>
 </body>
 </html>
