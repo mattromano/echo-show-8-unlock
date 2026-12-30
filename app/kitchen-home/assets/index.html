@@ -15,7 +15,9 @@
   <section class="top">
     <div class="clock-block">
       <div id="clock" class="clock">--:--</div>
-      <div id="date" class="date"></div>
+      <div class="date-row"><div id="date" class="date"></div>
+        <!-- Live rain rate, only while it rains (rain.js) -->
+        <button id="rain-now" class="rain-now hidden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z"/></svg><b></b></button></div>
       <div id="timer-chips" class="timer-chips"></div>
       <!-- Quote of the day (quote.js): a Kindle highlight from the Office Pi -->
       <div id="quote" class="quote hidden"></div>

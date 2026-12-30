@@ -406,6 +406,17 @@ body.compact .quote-big p { font-size: 24px; margin-bottom: 14px; }
 
 /* ---- rain report + hourly forecast (rain.js) ---- */
 .wx-actions { display: flex; gap: 8px; }
+/* live rain rate beside the date, only while it rains: flight cards cover the weather card but never this */
+.date-row { display: flex; align-items: center; gap: 8px; }
+.date-row .date { white-space: nowrap; }
+.rain-now { display: flex; align-items: center; gap: 4px; padding: 3px 10px 3px 7px; margin-top: 8px; border-radius: 999px; white-space: nowrap; color: #fff;
+  background: rgba(38,104,190,.85); border: 1px solid rgba(127,182,255,.7); }
+.rain-now.hidden { display: none; }
+.rain-now svg { width: 15px; height: 15px; fill: #a9d0ff; }
+.rain-now b { font-size: 19px; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
+body.compact .rain-now { padding: 2px 10px 2px 7px; margin-top: 4px; }
+body.compact .rain-now svg { width: 14px; height: 14px; }
+body.compact .rain-now b { font-size: 17px; }
 .wx-btn {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px;
   padding: 6px 12px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--line);
