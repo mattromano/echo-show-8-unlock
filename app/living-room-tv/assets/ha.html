@@ -6,9 +6,10 @@
 <!-- Screensaver, Home Assistant version (config "layout": "ha"). Everything on the Home dashboard, drawn as one
      animated screen over the living sky (sky.js):
        header   clock, weather now and the next three days, sun arc, home/away and the dashboard badges
-       LAX      live (or last) departure with altitude/speed/climb gauges, a climb-out radar (runways, coast, live
-                planes with trails, recent departures), today's takeoffs as a ring split by airline, takeoffs per 5 min
-                over the last hour, the latest departures, top destinations, go-arounds over the last 60 days
+       LAX      25L/25R takeoffs and 7L/7R landings, whichever are happening (laxMode): the live (or last) plane with
+                altitude/speed/climb gauges, a radar of the climb-out or the final approach (runways, coast, live planes
+                with trails, recent departures), today's movements as a ring split by airline, movements per 5 min
+                over the last hour, the latest planes, top cities, go-arounds over the last 60 days
        right    climate: a big gauge per room (humidity, 24 h range, 3 h trend) and 24 hours of history
      Data: Native.ha(ids) -> onNative("ha"), Native.load(kind) -> onNative(kind) for weather, temps, history, laxraw.
      The Java side filters Home Assistant to states and safe attributes (no GPS, no token). Drifts every minute. -->
@@ -102,7 +103,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: .4vw; max-height: 7vh; overflow: hidden; }
   .chip { font-size: 1.85vh; padding: .3vh .65vw; border-radius: 99px; background: var(--tile); white-space: nowrap; }
   .chip b { font-weight: 500; margin-left: .3vw; color: #ffd39a; }
-  .foot { grid-column: 1 / -1; display: grid; grid-template-columns: .8fr 1.2fr 1fr; gap: 1vw; align-items: end; }
+  .foot { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1vw; align-items: end; }
   .spark { width: 100%; height: 6vh; display: block; }
   .sub { font-size: 1.6vh; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-bottom: .4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -133,17 +134,17 @@
   </header>
   <main>
     <section class="card lax">
-      <div class="h"><i></i>LAX south runways · departures<em><span class="flow" id="flow"></span></em></div>
+      <div class="h"><i></i><span id="laxTitle">LAX south runways</span><em><span class="flow" id="flow"></span></em></div>
       <div class="live idle" id="live"></div>
-      <div class="radar"><div class="cap">Climb-out · live</div><svg id="radar" viewBox="0 0 300 330" preserveAspectRatio="xMidYMid slice"></svg></div>
+      <div class="radar"><div class="cap" id="radarCap">Live</div><svg id="radar" viewBox="0 0 300 330" preserveAspectRatio="xMidYMid slice"></svg></div>
       <div class="rightlax">
         <div class="ringbox"><svg id="ring" viewBox="0 0 120 120"></svg><div class="legend" id="legend"></div></div>
         <div class="minis" id="minis"></div>
       </div>
       <div class="list" id="list"></div>
       <div class="foot">
-        <div><div class="sub">Takeoffs per 5 min · last hour</div><svg class="bars" id="bars" preserveAspectRatio="none" viewBox="0 0 240 60"></svg></div>
-        <div><div class="sub">Top destinations · last hour</div><div class="chips" id="dests"></div></div>
+        <div><div class="sub" id="barsLabel">Last hour</div><svg class="bars" id="bars" preserveAspectRatio="none" viewBox="0 0 240 60"></svg></div>
+        <div><div class="sub" id="destsLabel">Top cities · last hour</div><div class="chips" id="dests"></div></div>
         <div><div class="sub" id="gaLabel">Go-arounds per day</div><svg class="spark" id="gaSpark" preserveAspectRatio="none" viewBox="0 0 300 40"></svg></div>
       </div>
     </section>
@@ -256,48 +257,66 @@ const LAX0 = [33.9425, -118.408];
 const CX = 182, CY = 150, proj = (lat, lon) => [CX + (lon - LAX0[1]) * 1840, CY - (lat - LAX0[0]) * 2210];   // ~17 px per km, west is left
 const RWY = { '25R': [[33.939881, -118.379794], [33.935556, -118.422089]], '25L': [[33.937371, -118.382700], [33.933659, -118.419074]],
   '24R': [[33.952112, -118.401954], [33.949119, -118.431187]], '24L': [[33.950470, -118.399063], [33.946820, -118.434693]] };
-const COAST = [[34.02, -118.5], [33.99, -118.475], [33.975, -118.457], [33.96, -118.448], [33.945, -118.443], [33.93, -118.437], [33.915, -118.427], [33.9, -118.419], [33.87, -118.41], [33.85, -118.402]];
-let trail = {}, focus = null;   // focus: the departure the banner follows (the plane highlighted on the radar)
+const COAST = [[34.06, -118.54], [34.02, -118.5], [33.99, -118.475], [33.975, -118.457], [33.96, -118.448], [33.945, -118.443], [33.93, -118.437], [33.915, -118.427], [33.9, -118.419], [33.87, -118.41], [33.85, -118.402], [33.8, -118.393]];
+const EAST = { '25R': '7L', '25L': '7R' };          // the same strips, landed on from over the ocean
+let trail = {}, focus = null;   // focus: the plane the banner follows (highlighted on the radar)
+const isOut = (m) => m.kind === 'takeoff' && /^25/.test(m.runway), isIn = (m) => m.kind === 'landing' && /^7/.test(m.runway);
+const LAXTXT = {
+  out: { title: 'departures', cap: 'Climb-out', n: 'takeoffs', cities: 'Top destinations', none: 'departures' },
+  in: { title: 'arrivals', cap: 'Final approach', n: 'landings', cities: 'Top origins', none: 'arrivals' },
+  both: { title: 'in and out', cap: 'Over the ocean', n: 'movements', cities: 'Top cities', none: 'traffic' } };
+/** What the south runways' ocean side is doing: 'out' (25s, west flow), 'in' (7s, east flow) or 'both' (over-ocean
+    operations overnight, or just after a turnaround). From the last 30 minutes, else the tracker's flow. */
+function laxMode(planes, flow, now) {
+  const r = planes.filter((x) => now - Date.parse(x.start) < 30 * 60000), o = r.some(isOut), i = r.some(isIn);
+  return o && i ? 'both' : o ? 'out' : i ? 'in' : flow === 'east' ? 'in' : 'out';
+}
 const put = (id, html) => { const e = $(id); if (e._h !== html) { e._h = html; e.innerHTML = html; } };
 function renderLax() {
   if (!lax) return;
   const now = Date.now(), t = lax.today || {}, by = t.byRunway || {};
-  const live = (lax.live || []).filter((m) => m.kind === 'takeoff' && /^25/.test(m.runway));
-  const recent = (lax.recent || []).filter((m) => m.kind === 'takeoff' && /^25/.test(m.runway));
+  const live = (lax.live || []).filter((m) => isOut(m) || isIn(m));
+  const recent = (lax.recent || []).filter((m) => isOut(m) || isIn(m));
   const south = live.concat(recent.filter((x) => !live.find((y) => y.hex === x.hex)));
-  const flow = lax.flow;
-  $('flow').textContent = flow === 'east' ? 'East flow · over the city' : flow === 'west' ? 'West flow · out over the ocean' : '—';
-  $('flow').className = 'flow' + (flow === 'east' ? ' east' : '');
+  const mode = laxMode(south, lax.flow, now), T = LAXTXT[mode];
+  $('flow').textContent = mode === 'both' ? 'In and out over the ocean' : mode === 'in' ? 'East flow · in over the ocean' : 'West flow · out over the ocean';
+  $('flow').className = 'flow' + (mode === 'out' ? '' : ' east');
+  $('laxTitle').textContent = 'LAX south runways · ' + T.title;
+  $('radarCap').textContent = T.cap + ' · live';
+  $('barsLabel').textContent = cap(T.n) + ' per 5 min · last hour';
+  $('destsLabel').textContent = T.cities + ' · last hour';
 
-  // live (or last) departure with gauges
-  // The banner follows the plane on the radar: the newest live departure that has a position (else the newest live
-  // one). When it leaves the live list it stays as the last departure, since lax-runways' recent list lags a few
-  // minutes, until a newer departure shows up.
-  const byNew = (a, b) => Date.parse(b.start) - Date.parse(a.start);
+  // live (or last) plane with gauges
+  // The banner follows the plane on the radar: the newest live departure, else the arrival closest to touching down
+  // (the oldest), preferring one that has a position. When it leaves the live list it stays as the last one, since
+  // lax-runways' recent list lags a few minutes, until a newer plane shows up or it turns out to have gone around.
+  const byNew = (a, b) => isOut(b) - isOut(a) || (isOut(a) ? 1 : -1) * (Date.parse(b.start) - Date.parse(a.start));
   const onMap = live.filter((x) => (x.last || {}).lat != null).sort(byNew), pick = onMap[0] || live.slice().sort(byNew)[0];
   if (pick) focus = pick;
   else if (focus) {
     focus = recent.find((x) => x.hex === focus.hex && x.start === focus.start) || focus;
-    if ((recent[0] && Date.parse(recent[0].start) > Date.parse(focus.start)) || now - Date.parse(focus.start) > 30 * 60000) focus = null;
+    if ((recent[0] && Date.parse(recent[0].start) > Date.parse(focus.start)) || now - Date.parse(focus.start) > 30 * 60000
+      || (lax.live || []).concat(lax.recent || []).some((x) => x.kind === 'goaround' && x.hex === focus.hex && x.start === focus.start)) focus = null;
   }
   const m = focus || recent[0], el = $('live');
   if (m) {
-    const l = m.last || {}, o = (m.route || {}).other, isLive = !!pick;
+    const l = m.last || {}, o = (m.route || {}).other, isLive = !!pick, inb = isIn(m);
     el.className = 'live' + (isLive ? '' : ' idle');
-    put('live', `${logo(m)}<div class="id"><div class="tag">${isLive ? 'TAKING OFF NOW' : 'LAST DEPARTURE · ' + ago(m.start).toUpperCase()} · RWY ${esc(m.runway)}${m.heavy ? ' · HEAVY' : ''}${live.length > 1 ? ` · +${live.length - 1}` : ''}</div>`
+    put('live', `${logo(m)}<div class="id"><div class="tag">RWY ${esc(m.runway)} · ${isLive ? (inb ? 'LANDING' : 'TAKING OFF') : (inb ? 'LANDED ' : 'LEFT ') + ago(m.start).toUpperCase()}${m.heavy ? ' · HEAVY' : ''}${live.length > 1 ? ` · +${live.length - 1}` : ''}</div>`
       + `<b>${esc(flight(m))}</b><span>${esc((m.airline || {}).name || (m.aircraft || {}).registered_owner || 'Private / unlisted')}</span></div>`
-      + `<div class="rt">${o ? `to <b>${esc(o.municipality || o.name)}</b> (${esc(o.iata_code || o.icao_code)})` : '<span>route unknown</span>'}`
+      + `<div class="rt">${o ? `${inb ? 'from' : 'to'} <b>${esc(o.municipality || o.name)}</b> (${esc(o.iata_code || o.icao_code)})` : '<span>route unknown</span>'}`
       + `<span>${esc([m.typeName || m.type, m.reg, m.miles ? m.miles.toLocaleString() + ' mi' : '', o && o.country_iso_name && o.country_iso_name !== 'US' ? o.country_name : '', m.seenBefore ? `seen ${m.seenBefore}× before` : ''].filter(Boolean).join(' · '))}</span></div>`
       + `<div class="gauges">${gauge((l.alt || 0) / 6000, '#ffa63d', l.alt != null ? (l.alt >= 1000 ? (l.alt / 1000).toFixed(1) + 'k' : l.alt) : '–', 'feet', '')}`
       + `${gauge((l.gs || 0) / 300, '#6fb3ff', l.gs ? Math.round(l.gs * 1.15078) : '–', 'mph', '')}`
       + `${gauge(Math.abs(l.rate || 0) / 4000, '#5fd68f', l.rate ? (Math.abs(l.rate) / 1000).toFixed(1) + 'k' : '–', 'ft/min', '')}</div>`);
-  } else { el.className = 'live idle'; put('live', '<div class="muted" style="font-size:2vh;grid-column:1/-1">No south-runway departures right now</div>'); }
+  } else { el.className = 'live idle'; put('live', '<div class="muted" style="font-size:2vh;grid-column:1/-1">No south-runway ' + T.none + ' right now</div>'); }
 
-  // climb-out radar
+  // radar: the climb-out, or zoomed out a little and shifted over the water to fit the final approach
+  $('radar').setAttribute('viewBox', mode === 'out' ? '0 0 300 330' : '-90 -30 354 390');
   const cp = COAST.map(([a, b]) => proj(a, b)), cpath = cp.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' L');
   let svg = `<defs><radialGradient id="sweep" cx="0" cy="0" r="1"><stop offset="0" stop-color="#5fd68f" stop-opacity=".22"/><stop offset="1" stop-color="#5fd68f" stop-opacity="0"/></radialGradient>`
     + `<filter id="gl"><feGaussianBlur stdDeviation="2.4"/></filter></defs>`
-    + `<path d="M${cpath} L-60,300 L-60,-60 Z" fill="rgba(40,95,150,.33)"/>`
+    + `<path d="M${cpath} L-500,465 L-500,-110 Z" fill="rgba(40,95,150,.33)"/>`
     + `<path d="M${cpath}" stroke="rgba(130,190,240,.55)" stroke-width="1.3" fill="none"/>`
     + `<text x="40" y="300" fill="rgba(140,190,235,.5)" font-size="11" letter-spacing="3">PACIFIC</text>`
     + `<text x="215" y="60" fill="rgba(255,255,255,.22)" font-size="9" letter-spacing="2">EL SEGUNDO</text>`;
@@ -306,8 +325,13 @@ function renderLax() {
     const [x0, y0] = proj(...a), [x1, y1] = proj(...b), s = /^25/.test(n);
     svg += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${s ? 'rgba(255,255,255,.8)' : 'rgba(255,255,255,.22)'}" stroke-width="${s ? 3.4 : 2.4}" stroke-linecap="round"/>`
       + (s ? `<text x="${(x0 + 6).toFixed(1)}" y="${(y0 + (n === '25R' ? -5 : 12)).toFixed(1)}" fill="#c3ccd8" font-size="9.5" font-weight="500">${n}</text>` : '');
+    if (s && mode !== 'out') {   // the 7s: numbers at the ocean end, and the extended centerline planes come in on
+      const k = 5.5, ex = x1 + (x1 - x0) * k, ey = y1 + (y1 - y0) * k;
+      svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="rgba(63,208,212,.35)" stroke-width="1" stroke-dasharray="4 5"/>`
+        + `<text x="${(x1 - 5).toFixed(1)}" y="${(y1 + (n === '25R' ? -6 : 14)).toFixed(1)}" text-anchor="end" fill="#a6eef0" font-size="9.5" font-weight="500">${EAST[n]}</text>`;
+    }
   }
-  recent.slice(0, 16).forEach((x, i) => { const l = x.last || {}; if (l.lat == null) return;
+  recent.filter(isOut).slice(0, mode === 'in' ? 0 : 16).forEach((x, i) => { const l = x.last || {}; if (l.lat == null) return;
     const [px, py] = proj(l.lat, l.lon), [sx, sy] = proj(...RWY[x.runway === '25L' ? '25L' : '25R'][1]);
     svg += `<line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="rgba(255,166,61,${(.32 - i * .015).toFixed(3)})" stroke-width="1.1"/>`
       + `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="1.8" fill="rgba(255,190,110,.6)"/>`; });
@@ -318,7 +342,7 @@ function renderLax() {
     const f = x === pick;   // the banner's plane gets the bright pulse and a ring; any others a quieter glow
     svg += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="9" fill="#ffa63d" opacity="${f ? .55 : .25}" filter="url(#gl)"><animate attributeName="r" values="${f ? '6;15;6' : '5;9;5'}" dur="1.6s" repeatCount="indefinite"/></circle>`
       + (f ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="13" fill="none" stroke="#ffd39a" stroke-width="1.2" opacity=".8"/>` : '')
-      + `<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)}) rotate(${((l.track || 250)).toFixed(0)})"><path d="M0,-8 L1.6,-2 L8,1.5 L8,3 L1.6,1.6 L1.2,6 L3.4,7.6 L3.4,8.6 L0,7.8 L-3.4,8.6 L-3.4,7.6 L-1.2,6 L-1.6,1.6 L-8,3 L-8,1.5 L-1.6,-2 Z" fill="#fff"/></g>`
+      + `<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)}) rotate(${(l.track || (isIn(x) ? 83 : 250)).toFixed(0)})"><path d="M0,-8 L1.6,-2 L8,1.5 L8,3 L1.6,1.6 L1.2,6 L3.4,7.6 L3.4,8.6 L0,7.8 L-3.4,8.6 L-3.4,7.6 L-1.2,6 L-1.6,1.6 L-8,3 L-8,1.5 L-1.6,-2 Z" fill="#fff"/></g>`
       + `<text x="${(p[0] + 11).toFixed(1)}" y="${(p[1] - 8).toFixed(1)}" fill="#ffd39a" font-size="10.5" font-weight="600">${esc(flight(x))}</text>`
       + `<text x="${(p[0] + 11).toFixed(1)}" y="${(p[1] + 4).toFixed(1)}" fill="#c3ccd8" font-size="9">${l.alt != null ? Number(l.alt).toLocaleString() + ' ft' : ''}${l.gs ? ' · ' + Math.round(l.gs * 1.15078) + ' mph' : ''}</text>`; });
   for (const h of Object.keys(trail)) if (!live.find((x) => x.hex === h)) delete trail[h];
@@ -330,19 +354,21 @@ function renderLax() {
   let a = -Math.PI / 2, ring = `<circle cx="60" cy="60" r="48" stroke="rgba(255,255,255,.06)" stroke-width="12" fill="none"/>`;
   segs.forEach(([, c], i) => { const a1 = a + Math.PI * 2 * c / tot;
     ring += `<path d="${arcPath(60, 60, 48, a + .02, Math.max(a + .03, a1 - .02))}" stroke="${PAL[i % PAL.length]}" stroke-width="12" fill="none"/>`; a = a1; });
-  const takeoffs = (by['25L takeoff'] || 0) + (by['25R takeoff'] || 0);
-  $('ring').innerHTML = ring + `<text x="60" y="60" text-anchor="middle" fill="#eef2f6" font-size="25" font-weight="500">${takeoffs || t.total || 0}</text>`
-    + `<text x="60" y="76" text-anchor="middle" fill="#8b98aa" font-size="9.5">takeoffs today</text>`;
+  const takeoffs = (by['25L takeoff'] || 0) + (by['25R takeoff'] || 0), landings = (by['7L landing'] || 0) + (by['7R landing'] || 0);
+  $('ring').innerHTML = ring + `<text x="60" y="60" text-anchor="middle" fill="#eef2f6" font-size="25" font-weight="500">${takeoffs + landings}</text>`
+    + `<text x="60" y="76" text-anchor="middle" fill="#8b98aa" font-size="9.5">${landings && takeoffs ? `${takeoffs} out · ${landings} in` : landings ? 'landings today' : 'takeoffs today'}</text>`;
   put('legend', segs.map(([n, c], i) => `<div><i style="background:${PAL[i % PAL.length]}"></i>${esc(short(n))}<b>${c}</b></div>`).join(''));
 
   const ga = lax.goAroundStats || {}, typ = ga.typical || {};
   const hour = south.filter((x) => now - Date.parse(x.start) < 3600000);
   const intl = hour.filter((x) => { const o = (x.route || {}).other; return o && o.country_iso_name && o.country_iso_name !== 'US'; }).length;
   const far = hour.slice().sort((p, q) => (q.miles || 0) - (p.miles || 0))[0];
-  put('minis', `<div class="mini"><span>25R / 25L today</span><b>${by['25R takeoff'] || 0}<small>/ ${by['25L takeoff'] || 0}</small></b></div>`
+  const rw = mode === 'in' ? ['7R / 7L today', by['7R landing'], by['7L landing']] : mode === 'out' ? ['25R / 25L today', by['25R takeoff'], by['25L takeoff']]
+    : ['25s out / 7s in', takeoffs, landings];
+  put('minis', `<div class="mini"><span>${rw[0]}</span><b>${rw[1] || 0}<small>/ ${rw[2] || 0}</small></b></div>`
     + `<div class="mini"><span>Heavies today</span><b>${t.heavies != null ? t.heavies : '–'}</b></div>`
     + `<div class="mini"><span>Go-arounds today</span><b>${t.goArounds != null ? t.goArounds : '–'}<small>typ ${typ.perDay != null ? typ.perDay.toFixed(1) : '–'}</small></b></div>`
-    + `<div class="mini"><span>Last hour</span><b>${hour.length}<small>takeoffs</small></b></div>`
+    + `<div class="mini"><span>Last hour</span><b>${hour.length}<small>${T.n}</small></b></div>`
     + `<div class="mini"><span>International · hr</span><b>${intl}</b></div>`
     + `<div class="mini"><span>Farthest · hr</span><b>${far && far.miles ? far.miles.toLocaleString() + '<small>mi</small>' : '–'}</b></div>`);
 
@@ -354,7 +380,7 @@ function renderLax() {
 
   const rec = south.filter((x) => !(m && x.hex === m.hex && x.start === m.start)).slice(0, 10);
   put('list', rec.slice(0, 9).map((x, i) => { const o = (x.route || {}).other;
-    return `<div class="row" style="animation-delay:${i * 40}ms">${logo(x, 'sm')}<span class="w"><b>${esc(flight(x))}</b> → ${o ? esc(o.municipality || o.name) : '—'}${x.heavy ? '<span class="hv">HEAVY</span>' : ''}`
+    return `<div class="row" style="animation-delay:${i * 40}ms">${logo(x, 'sm')}<span class="w"><b>${esc(flight(x))}</b> ${isIn(x) ? '←' : '→'} ${o ? esc(o.municipality || o.name) : '—'}${x.heavy ? '<span class="hv">HEAVY</span>' : ''}`
       + `<i>${esc([x.typeName || x.type, x.miles ? x.miles.toLocaleString() + ' mi' : '', 'RWY ' + x.runway].filter(Boolean).join(' · '))}</i></span><span class="a">${ago(x.start)}</span></div>`; }).join(''));
 
   const dc = {};
