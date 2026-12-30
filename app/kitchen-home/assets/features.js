@@ -303,14 +303,15 @@ setInterval(() => {
 }, 5000);
 
 /* ---------------------- room temperature sensors ----------------- */
-// Two kinds of entries:
+// Three kinds of entries:
 //   "192.168.4.34"  a Pi running pi/kitchen-sensor/sensor_server.py (serves /reading as JSON)
 //   "ha:kitchen"    Home Assistant entities sensor.kitchen_temperature (+ sensor.kitchen_humidity),
 //                   read with the long-lived token pasted into Settings → Home Assistant.
-// Office = Sense HAT Pi (.34); Living room = AM2302 on the Home Assistant Pi; Bedroom = AM2302 on 8gigapi (.98).
-// An optional "=±N" suffix adds a calibration offset in °F, e.g. "ha:living_room=+1.4".
+//   "tvpi:192.168.4.37"  the living room Pi's tvpi_relay.py (:8099/climate; it replaced the old Home Assistant, Dec 2026)
+// Office = Pi .34; Living room = AM2302 on tvpi (.37); Bedroom = 8gigapi (.98, no sensor since 2026-12-28).
+// An optional "=±N" suffix adds a calibration offset in °F, e.g. "tvpi:192.168.4.37=+1.4".
 // The AM2302 read 75.6 °F next to the Office sensor and the AcuRite at ~77 °F (2026-11-04).
-const sensorAddrs = () => store.get('sensors', ['192.168.4.34', 'ha:living_room=+1.4', '192.168.4.98']);
+const sensorAddrs = () => store.get('sensors', ['192.168.4.34', 'tvpi:192.168.4.37=+1.4', '192.168.4.98']);
 const splitOffset = (entry) => {
   const m = entry.match(/^(.*?)=([+-]?\d+(?:\.\d+)?)$/);
   return m ? { addr: m[1], offF: parseFloat(m[2]) } : { addr: entry, offF: 0 };
@@ -343,12 +344,22 @@ async function readHa(name) {
   return out;
 }
 
+/** The living room Pi's {temperature_f, humidity, updated} in the Pi reading shape. */
+async function readTvpi(ip) {
+  const c = await fetchJson(`http://${ip}:8099/climate`, {}, 5000);
+  if (typeof c.temperature_f !== 'number') return null;
+  return { ok: true, room: 'Living room', temp_f: c.temperature_f, humidity: c.humidity, updated: Math.floor(Date.parse(c.updated) / 1000) };
+}
+
 async function readSensor(entry) {
   const { addr, offF } = splitOffset(entry);
-  const r = await (addr.startsWith('ha:') ? readHa(addr.slice(3)) : fetchJson(sensorUrl(addr), {}, 5000));
+  const r = await (addr.startsWith('ha:') ? readHa(addr.slice(3)) : addr.startsWith('tvpi:') ? readTvpi(addr.slice(5))
+    : fetchJson(sensorUrl(addr), {}, 5000));
   if (r && r.temp_f !== undefined && offF) r.temp_f += offF;
   return r;
 }
+
+const SENSOR_GONE_S = 6 * 3600;   // dimmed after 15 min; after this a room is hidden, not left showing an old number
 
 async function refreshIndoor() {
   const addrs = sensorAddrs();
@@ -360,7 +371,7 @@ async function refreshIndoor() {
   const html = addrs.map((a, i) => {
     let r = results[i];
     if (r && r.ok) cache[a] = r; else r = cache[a];
-    if (!r || r.temp_f === undefined) return '';
+    if (!r || r.temp_f === undefined || now - (r.updated || 0) > SENSOR_GONE_S) return '';
     const stale = now - (r.updated || 0) > 15 * 60;
     return `<div class="it${stale ? ' stale' : ''}"><span>${r.room}</span><b>${r.temp_f.toFixed(1)}°</b>`
       + (r.humidity !== undefined ? `<span class="h">${Math.round(r.humidity)}%</span>` : '') + '</div>';
