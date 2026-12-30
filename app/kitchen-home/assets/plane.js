@@ -5,7 +5,7 @@
  * 8gigapi (home-assistant-config repo, lax-runways/) and, while a
  * plane is on a south runway
  * (takeoffs from 25L/25R, landings on 7L/7R, go-arounds on either)
- * shows a small card in the bottom-left corner: airline logo, flight,
+ * shows a card over the weather: airline logo, flight,
  * runway, where it's going or coming from, type and altitude. The card
  * also shows over the screensaver. Tap it for the full board.
  * A go-around also plays a short chime (laxChime), once per go-around, except in quiet hours (10 PM-7 AM).
@@ -102,15 +102,21 @@ function laxRender(live) {
   laxShown = m.hex + m.kind;
 }
 
-// Cover the clock / date / quote area: from the top of the clock block down to just above the calendar card.
+// Cover the weather card, so the clock, date and quote stay readable. On the Show 8 the room temperatures are the last
+// row of that card: stop just above them. (On the Show 5 they live in the bottom row.)
 function laxPlace() {
-  const el = $('#lax-card'), clock = document.querySelector('.clock-block'), cal = $('#cal');
-  if (!clock || !cal) return;
-  const a = clock.getBoundingClientRect(), c = cal.getBoundingClientRect();
-  el.style.left = Math.round(c.left) + 'px';
-  el.style.top = Math.round(a.top) + 'px';
-  el.style.width = Math.round(c.width) + 'px';
-  el.style.height = Math.max(160, Math.round(c.top - a.top - 10)) + 'px';
+  const el = $('#lax-card'), wx = $('#weather'), rooms = $('#indoor');
+  if (!wx) return;
+  const w = wx.getBoundingClientRect();
+  let bottom = w.bottom;
+  if (rooms && wx.contains(rooms) && !rooms.classList.contains('hidden')) {
+    const r = rooms.getBoundingClientRect();
+    if (r.height && r.top - w.top >= 230) bottom = r.top;
+  }
+  el.style.left = Math.round(w.left) + 'px';
+  el.style.top = Math.round(w.top) + 'px';
+  el.style.width = Math.round(w.width) + 'px';
+  el.style.height = Math.round(bottom - w.top) + 'px';
 }
 window.addEventListener('resize', () => { if (!$('#lax-card').classList.contains('hidden')) laxPlace(); });
 
