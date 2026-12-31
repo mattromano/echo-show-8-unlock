@@ -1,6 +1,7 @@
 package com.livingroomtv;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -23,7 +24,7 @@ import java.util.Map;
 /**
  * The Home panel on the right of the screen: the star button on the remote (KeyService), the Home tile, or
  * POST /home. Lights: each Hue room in config "rooms" (On/Off, dimmer, brighter, Bright, Movie, Night, then the room's
- * saved Hue scenes, via the bridge directly). Weather (Open-Meteo) and each room's temperature (Data.temps).
+ * saved Hue scenes, via the bridge directly). Dashboard (top right) shows the screensaver page full screen. Weather (Open-Meteo) and each room's temperature (Data.temps).
  * Up/Down picks a row, Left/Right an action, OK runs it, Back or star closes.
  */
 public class HomeActivity extends Activity {
@@ -51,7 +52,15 @@ public class HomeActivity extends Activity {
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
         title.setTextColor(0xFFFFFFFF);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        panel.addView(title);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        // The screensaver dashboard, full screen, in place of the panel. In the header, so it works while the rest loads.
+        button(top, "Dashboard", () -> runOnUiThread(() -> {
+            startActivity(new Intent(this, DashActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            finish();
+        }));
+        panel.addView(top);
         ScrollView sv = new ScrollView(this);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
