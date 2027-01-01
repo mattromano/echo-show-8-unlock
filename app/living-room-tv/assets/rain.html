@@ -86,7 +86,7 @@
   <header>
     <div class="card now">
       <div class="drop"><svg viewBox="0 0 64 64"><defs><linearGradient id="dg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#9fd4ff"/><stop offset="1" stop-color="#2f7bff"/></linearGradient></defs><path d="M32 4C24 18 14 28 14 40a18 18 0 0 0 36 0C50 28 40 18 32 4z" fill="url(#dg)"/><path d="M24 40a8 8 0 0 0 8 8" stroke="rgba(255,255,255,.7)" stroke-width="3" fill="none" stroke-linecap="round"/></svg><i></i><i></i></div>
-      <div><div class="big" id="state">Raining</div><div class="det" id="det"></div><div class="meter" id="meter"></div></div>
+      <div><div class="big" id="state">Raining</div><div class="det" id="det"></div><div class="det" id="coming" hidden></div><div class="meter" id="meter"></div></div>
     </div>
     <div class="wins" id="wins"></div>
     <div class="clock"><b id="clock">--:--</b><span id="date"></span></div>
@@ -193,6 +193,10 @@ function render() {
   const last = R.lastTip ? Date.parse(R.lastTip) : null;
   const day = last && new Date(last).toDateString() !== new Date().toDateString() ? new Date(last).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' : '';
   $('det').innerHTML = [rateTxt, last ? `last 0.01" ${day ? day : 'at '}${fmtT(last)}` : ''].filter(Boolean).join(' · ');
+  // what radar sees coming (rain-views' now.json "soon"), while that scan is under 15 minutes old
+  const soon = LIVE && LIVE.soon && LIVE.soon.level && Date.now() / 1000 - LIVE.soon.scan < 900 ? LIVE.soon : null;
+  $('coming').hidden = !soon;
+  $('coming').textContent = soon ? `Heavy rain ${soon.level} in about ${soon.eta} min, from the ${soon.from}` : '';
   $('meter').innerHTML = [1, 2, 3].map((k) => `<b class="${k <= level ? 'on' : ''}"></b>`).join('');
   const wins = [['15 min', n['15m']], ['1 hour', n['1h']], ['3 hours', n['3h']], ['24 hours', n['24h']], ['Season', n.season]];
   $('wins').innerHTML = wins.map(([k, v], i) => `<div class="win${i < 2 && v > 0 ? ' hot' : ''}"><span>${k}</span><b>${inch(v)}</b><small>in</small></div>`).join('');
