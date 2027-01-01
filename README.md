@@ -286,7 +286,7 @@ Galaxy S7 edge (Android 8).
 - **Home panel.** The **star button** on the remote (or the Home tile, or `POST http://<tv>:8771/home`) opens a panel
   on the right. Lights: each Hue room in `rooms` with its state, then On/Off, dimmer, brighter, Bright, Movie, Night
   and the room's saved Hue scenes, via the Hue bridge's local API (about 0.1 s, works without Home Assistant).
-  Weather (Open-Meteo: now, high/low, the next days) and each room's temperature. Up/Down picks a row, Left/Right an
+  Weather (Open-Meteo: now, high/low, the next days) and each room's temperature. **Dashboard**, at the top, shows the screensaver page full screen (any button closes it). Up/Down picks a row, Left/Right an
   action, OK runs it, Back or star closes.
 - **Remote buttons.** `KeyService`, an accessibility service that only filters key presses: star closes any alert or
   notification card that is up, otherwise opens or closes the Home panel; Back closes a card while one is up and
